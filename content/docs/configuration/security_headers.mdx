@@ -1,7 +1,8 @@
 ---
 title: HTTP Security Headers
+seoTitle: LibreChat Security Headers and CSP
 icon: Shield
-description: Configure LibreChat's baseline HTTP security headers and nonce-based Content Security Policy
+description: Configure the HTTP security headers LibreChat sends by default, and turn on a nonce-based Content Security Policy for your own domain and services.
 ---
 
 LibreChat sends a baseline set of HTTP security headers on every response, including health endpoints. A nonce-based Content Security Policy (CSP) is available separately and is disabled by default so existing integrations can be audited before enforcement.
@@ -22,7 +23,9 @@ Baseline headers are enabled unless `SECURITY_HEADERS=false`. That variable is t
 | `CROSS_ORIGIN_OPENER_POLICY` | `same-origin` | Sets `Cross-Origin-Opener-Policy`; use `off` to omit it. |
 | `CROSS_ORIGIN_RESOURCE_POLICY` | `same-origin` | Sets `Cross-Origin-Resource-Policy`; use `off` to omit it. |
 
-Helmet also sends `X-Content-Type-Options: nosniff`. Invalid values are logged and fall back to the documented defaults.
+Helmet also sends `X-Content-Type-Options: nosniff` along with its standard defaults (`Origin-Agent-Cluster: ?1`, `X-DNS-Prefetch-Control: off`, `X-Download-Options: noopen`, `X-Permitted-Cross-Domain-Policies: none`, and `X-XSS-Protection: 0`). Invalid values are logged and fall back to the documented defaults.
+
+In releases after v0.9.0-rc1, uploaded image files served from `/images/` also always include `Content-Security-Policy: sandbox` and `X-Content-Type-Options: nosniff`, regardless of `SECURITY_HEADERS` or `CSP_ENABLED`.
 
 Accepted opener policies are `same-origin`, `same-origin-allow-popups`, `noopener-allow-popups`, and `unsafe-none`. Accepted resource policies are `same-origin`, `same-site`, and `cross-origin`. Accepted referrer policies are `no-referrer`, `no-referrer-when-downgrade`, `same-origin`, `origin`, `strict-origin`, `origin-when-cross-origin`, `strict-origin-when-cross-origin`, and `unsafe-url`.
 
@@ -38,7 +41,7 @@ CROSS_ORIGIN_OPENER_POLICY=same-origin
 CROSS_ORIGIN_RESOURCE_POLICY=same-origin
 ```
 
-If an upstream proxy also writes these headers, keep one authoritative policy and verify the final response seen by the browser.
+If an upstream proxy also writes these headers, keep one authoritative policy and verify the final response seen by the browser. With the default `same-origin` opener policy, LibreChat sends `same-origin-allow-popups` on the app page so it can detect a closed Slack sign-in window; a proxy that forces `same-origin` there breaks that detection (see [Slack troubleshooting](/docs/features/agent_channels/slack/troubleshooting#popup-closed-while-connecting)).
 
 ## Content Security Policy
 

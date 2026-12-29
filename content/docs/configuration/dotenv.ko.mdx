@@ -1,9 +1,10 @@
 ---
 title: 환경 변수
+seoTitle: 'LibreChat .env 파일: 환경 변수 참조'
 icon: Variable
 description: >-
-  `.env` 파일을 사용하여 애플리케이션 환경을 구성하기 위한 종합 가이드입니다. 이 문서는 다양한 상황에서 애플리케이션의 동작을 결정하는
-  환경 변수를 이해하고 사용자 지정하기 위한 원스톱 리소스입니다.
+  LibreChat .env 파일 참조: 서버 및 포트, 데이터베이스, 자격 증명, AI 제공자 키, 로그인, 로깅, 파일 업로드 및 기타
+  변수.
 ---
 
 `.env` 파일을 사용하여 애플리케이션 환경을 구성하기 위한 종합 가이드에 오신 것을 환영합니다. 이 문서는 다양한 상황에서 애플리케이션의 동작을 결정하는 환경 변수를 이해하고 사용자 지정하기 위한 원스톱 리소스입니다.
@@ -82,15 +83,27 @@ description: >-
 
 ### Trust proxy [#trust-proxy]
 
-Express 애플리케이션으로부터 최대 n개의 홉(hop) 거리에 있는 주소를 사용합니다.
-req.socket.remoteAddress는 첫 번째 홉이며, 나머지는 X-Forwarded-For 헤더에서 오른쪽에서 왼쪽으로 탐색합니다.
-값이 0이면 첫 번째 신뢰할 수 없는 주소가 req.socket.remoteAddress가 됨을 의미하며, 즉 리버스 프록시가 없음을 뜻합니다.
-`TRUST_PROXY` 환경 변수의 기본값은 `1`로 설정되어 있습니다.
+<Callout type="warning" title="주의: 기본값이 이제 0입니다">
+  이전 릴리스에서는 `TRUST_PROXY`의 기본값이 `1`이었습니다. 이 기본값에 의존하던 리버스 프록시 뒤의 배포 환경에서는 모든 요청에 프록시의 주소가 표시되므로, IP 단위 속도 제한과 차단이 모든 사용자에게 동시에 적용됩니다. API 포트에 대한 직접 접근을 차단한 후 홉 수(hop count)를 명시적으로 설정하십시오.
+</Callout>
 
-이에 대한 자세한 내용은 [Express.js - trust proxy](https://expressjs.com/en/guide/behind-proxies.html)를 참조하세요.
+`TRUST_PROXY`는 클라이언트 주소를 신뢰할 수 있는 LibreChat 앞단의 리버스 프록시 개수입니다. 기본값은 `0`이며, 이 경우 LibreChat은 소켓 피어의 주소를 사용하고 `X-Forwarded-For` 및 관련 전달 헤더는 무시합니다. LibreChat이 신뢰할 수 있는 프록시 뒤에서 실행되는 경우에만 해당 프록시 홉 수를 양의 정수로 설정하십시오. 빈 값을 포함하여 정수가 아닌 값은 모두 `0`으로 간주합니다.
+
+홉 수(hop count)를 설정할 때는 모든 요청이 프록시를 거치도록 API 포트에 대한 직접 접근을 제한하고, 프록시가 클라이언트가 보낸 전달 헤더를 덧붙이지 않고 대체하도록 구성하십시오. 그렇지 않으면 클라이언트가 속도 제한, 차단 및 로그가 인식하는 주소를 임의로 선택할 수 있습니다.
+
+번들로 제공되는 Nginx 배포(`deploy-compose.yml`)는 `TRUST_PROXY=1`을 설정하고, API 포트는 비공개로 유지하며, Nginx가 전달된 헤더를 대체하도록 합니다. 기본 `docker-compose.yml`은 API 포트를 직접 노출하고 `TRUST_PROXY=0`을 설정합니다. 자체 리버스 프록시를 앞단에 두는 경우, 먼저 직접 연결 포트를 닫은 다음 Compose 오버라이드를 사용하여 값을 올리십시오.
+
+Refer to [Express.js - trust proxy](https://expressjs.com/en/guide/behind-proxies.html) for how hop counts are evaluated.
 
 <OptionTable
-  options={[['TRUST_PROXY', 'number', '홉 수를 지정합니다.', 'TRUST_PROXY=1']]}
+  options={[
+    [
+      'TRUST_PROXY',
+      'number',
+      '신뢰할 수 있는 리버스 프록시 홉 수. 기본값: 0(전달된 헤더는 무시됨).',
+      'TRUST_PROXY=0',
+    ],
+  ]}
 />
 
 ### Trusted Tenant Header [#trusted-tenant-header]
@@ -131,6 +144,12 @@ LibreChat은 데이터베이스에 저장된 지원되는 자격 증명을 암�
       'string',
       '자격 증명을 안전하게 저장하기 위한 16바이트 IV(32자리 16진수 문자).',
       'CREDS_IV=',
+    ],
+    [
+      'CREDS_KEY_PREVIOUS',
+      'string',
+      '`CREDS_KEY`의 이전 키(64자리 16진수). `CREDS_KEY`를 교체하는 동안에만 설정합니다. 이 키로 암호화되어 저장된 Discord 자격 증명과 대기 중인 Discord 상호작용은 계속 읽을 수 있으며, 새로운 값은 `CREDS_KEY`를 사용합니다. 다른 자격 증명에는 이전 키 판독기가 없습니다. 자세한 내용은 [키 업그레이드 및 교체](/docs/features/agent_channels/discord/setup#upgrade-and-rotate-keys)를 참조하세요.',
+      '# CREDS_KEY_PREVIOUS=',
     ],
     [
       'LIBRECHAT_TEMP_CREDENTIALS_PATH',
@@ -277,8 +296,14 @@ index.html 응답에 대한 캐싱 헤더를 구체적으로 제어합니다. �
     [
       'MONGO_MAX_IDLE_TIME_MS',
       'number',
-      '연결이 풀에서 제거되고 닫히기 전까지 유휴 상태로 유지될 수 있는 최대 밀리초(ms) 수입니다.',
+      '풀에서 연결이 제거되고 닫히기 전까지 유휴 상태로 머물 수 있는 최대 밀리초 수입니다. 설정하지 않으면 기본값은 60000(1분)이며, 이는 로드 밸런서, NAT 게이트웨이, 방화벽이 유휴 연결을 조용히 끊어버리지 않도록 하기 위함입니다. 0으로 설정하면 비활성화됩니다. MONGO_URI에 이미 maxIdleTimeMS가 있으면 그 값이 유지됩니다.',
       '# MONGO_MAX_IDLE_TIME_MS=',
+    ],
+    [
+      'MONGO_HEARTBEAT_FREQUENCY_MS',
+      'number',
+      '드라이버가 복제본 세트 선출 등 토폴로지 변경을 감지하기 위해 각 서버에 핑을 보내는 주기(밀리초)입니다. 설정하지 않으면 MongoDB 드라이버 기본값(10000)을 사용합니다.',
+      '# MONGO_HEARTBEAT_FREQUENCY_MS=',
     ],
     [
       'MONGO_WAIT_QUEUE_TIMEOUT_MS',
@@ -330,7 +355,7 @@ LibreChat을 로컬 환경이나 사용자 지정 도메인에 배포하도록 �
     [
       'DOMAIN_CLIENT',
       'string',
-      '클라이언트 측 도메인을 지정합니다.',
+      'LibreChat 클라이언트의 공개 URL로, 경로 접두사를 포함합니다.',
       'DOMAIN_CLIENT=http://localhost:3080',
     ],
     [
@@ -360,9 +385,7 @@ LibreChat을 로컬 환경이나 사용자 지정 도메인에 배포하도록 �
   ]}
 />
 
-LibreChat을 사용자 지정 도메인에 배포할 때는 `http://localhost:3080`을 배포한 URL로 교체하세요.
-
-- 예: `https://librechat.example.com`.
+커스텀 도메인에 LibreChat을 배포할 때는 `http://localhost:3080`을 `https://librechat.example.com`과 같은 공개 URL로 바꾸십시오. [서브경로에서 LibreChat 호스팅하기](/docs/remote/nginx#hosting-librechat-under-a-subpath)를 사용하는 경우, 예를 들어 `DOMAIN_CLIENT=https://example.com/chat`처럼 `DOMAIN_CLIENT`에 서브경로를 포함하십시오.
 
 ### 공개 검색 엔진의 인덱싱 방지 [#prevent-public-search-engines-indexing]
 
@@ -692,7 +715,7 @@ LibreChat은 중앙 집중식 로깅 기능을 내장하고 있습니다. 자세
   ]}
 />
 
-`LANGFUSE_PUBLIC_KEY` 및 `LANGFUSE_SECRET_KEY` 환경 자격 증명이 완전히 설정되지 않은 단일 테넌트 배포 환경에서는, 권한이 있는 관리자가 **Settings → Langfuse**에서 암호화된 연결을 하나 구성할 수 있습니다. 완전한 환경 자격 증명이 제공되면 해당 설정이 우선시되며 숨겨집니다. Fanout 배포의 경우, fanout 및 테넌트 내보내기가 활성화되어 있을 때 테넌트 연결에 동일한 설정을 사용합니다.
+단일 테넌트 배포에서 `LANGFUSE_PUBLIC_KEY` 및 `LANGFUSE_SECRET_KEY` 환경 자격 증명이 모두 설정되지 않은 경우, 권한이 있는 관리자는 **설정 → 통합 → Langfuse**에서 암호화된 연결 하나를 구성할 수 있습니다. 환경 자격 증명이 모두 설정되어 있으면 해당 자격 증명이 우선 적용되며 이 설정은 숨겨집니다. 팬아웃 배포에서는 팬아웃과 테넌트 내보내기가 모두 활성화된 경우 동일한 설정을 테넌트 연결에 사용합니다.
 
 `LANGFUSE_BASE_URL`이 표준입니다. `LANGFUSE_HOST` 및 `LANGFUSE_BASEURL`은 호환성을 위한 별칭으로 유지되며, 표준 설정이 없을 경우에만 해당 순서대로 참조됩니다.
 
@@ -729,7 +752,7 @@ LibreChat은 일반 API, HTTP, MongoDB, Mongoose, Redis 및 아웃바운드 요�
     [
       'OTEL_SERVICE_VERSION',
       'string',
-      'OpenTelemetry에 보고되는 서비스 버전입니다. 설정되지 않은 경우 패키지 버전이 기본값으로 사용됩니다.',
+      'OpenTelemetry에 보고되는 서비스 버전입니다. 설정되지 않은 경우 BUILD_COMMIT, 그다음 npm_package_version 순으로 대체됩니다.',
       '# OTEL_SERVICE_VERSION=',
     ],
     [
@@ -1066,6 +1089,42 @@ LibreChat은 시작 시 즉각적인 하위 디렉토리에서 실험적인 Agen
   ]}
 />
 
+MCP 서버와 해당 서버의 OAuth 요청은 이 변수들에 대해 자체 규칙을 따르며, `NO_PROXY`가 적용되는 경우도 포함됩니다. [아웃바운드 프록시 뒤의 MCP 서버](/docs/configuration/librechat_yaml/object_structure/mcp_settings#mcp-servers-behind-an-outbound-proxy)를 참조하십시오.
+
+LibreChat는 `NO_PROXY`와 일치하지 않는 한 OpenID 및 기타 원격 HTTPS 아바타 다운로드에 `PROXY`를 사용합니다. 프록시를 통한 다운로드는 10초 후에 시간 초과됩니다.
+
+LibreChat가 로컬에서 아바타 호스트명을 확인할 때는 사설 IP 주소를 차단하고, 검증된 IP 주소로 연결하도록 프록시에 요청합니다. 로컬 DNS 확인이 실패하면 LibreChat은 호스트명을 프록시에 전달하므로, 프록시가 호스트명을 직접 확인하고 대상 주소를 필터링해야 합니다.
+
+#### 프록시 URL [#proxy-urls]
+
+`PROXY`, `HTTP_PROXY`, `HTTPS_PROXY`는 `http://proxy.example.com:3128` 또는 `socks5://proxy-user:proxy-password@proxy.example.com:1080`과 같은 URL을 값으로 받습니다.
+
+- **프로토콜:** `http://`, `https://`, `socks://` 및 `socks5://`.
+- **로그인:** URL에 포함하세요. 사용자 이름과 비밀번호의 특수 문자는 URL 인코딩하세요(`@`는 `%40`, `:`는 `%3A`, `#`는 `%23`, `/`는 `%2F`로 작성). 리터럴 `%`는 `%25`로 작성하세요.
+- **IPv6:** IPv6 프록시 주소는 `socks5://[::1]:1080`처럼 대괄호로 감싸서 작성합니다.
+
+모델 제공자와 [MCP 서버](/docs/configuration/librechat_yaml/object_structure/mcp_settings#mcp-servers-behind-an-outbound-proxy)도 SOCKS URL을 같은 방식으로 읽으며, 요청 시간 제한(타임아웃)은 SOCKS 프록시를 통해서도 동일하게 적용됩니다.
+
+<Callout type="warning" title="SOCKS 프록시 로그인의 %를 업데이트하기">
+  SOCKS 프록시의 사용자 이름과 비밀번호는 이제 URL 디코딩됩니다. `PROXY`, `HTTP_PROXY`, `HTTPS_PROXY` 또는 MCP 서버의 `proxy`에 있는 값 중 하나에 `%`와 그 뒤에 두 개의 16진수 문자가 리터럴로 포함되어 있다면, 해당 `%`를 `%25`로 작성하세요.
+</Callout>
+
+일부 요청은 SOCKS 프록시를 사용할 수 없으며 HTTP 또는 HTTPS 프록시를 사용해야 합니다. SOCKS를 통하면 요청이 실패하며, 직접 연결로 대체되지도 않습니다.
+
+- Amazon Bedrock
+- 제공자에서 가져온 모델 목록과 OpenRouter 추론 노력(reasoning effort) 조회
+- OpenID 서명 키로, [`OPENID_REUSE_TOKENS`](/docs/configuration/authentication/OAuth2-OIDC/token-reuse) 및 [Agents API](/docs/features/agents_api)용 OIDC 토큰에 사용됩니다.
+- `librechat.yaml` 외부에 저장된 커스텀 endpoint 주소(예: 관리자 패널에서 저장된 주소)
+- 음성 인식(Speech-to-Text) 및 음성 합성(Text-to-Speech)
+- Mistral OCR
+- OpenAI 이미지 도구와 Flux를 이용한 이미지 편집
+- [이미지가 URL로 반환되는 경우](/docs/configuration/tools/openai_image_gen#servers-that-return-a-url) OpenAI 이미지 도구로 전달되며, 단 해당 URL이 `IMAGE_GEN_OAI_BASEURL`의 origin에 있는 경우는 예외입니다.
+- 액션
+- 웹 검색
+- HTTPS 아바타 다운로드
+
+Actions and web search do not read `PROXY`, so give them the proxy in `HTTP_PROXY` and `HTTPS_PROXY`. The others read `PROXY` first: if you use any of them, set it to an HTTP or HTTPS proxy, or list the host in `NO_PROXY` to connect to it directly.
+
 ### 알려진 엔드포인트 - `librechat.yaml` [#known-endpoints---librechatyaml]
 
 - 참고: [Custom Endpoints & Configuration](/docs/configuration/librechat_yaml)
@@ -1341,7 +1400,12 @@ Bedrock의 Claude Fable/Mythos 클래스 모델은 추론 프로필(inference-pr
       'Vertex AI용 Google Cloud 프로젝트 ID입니다. VERTEX_PROJECT_ID 다음에 확인되며, 그다음 폴백으로 GCLOUD_PROJECT와 GOOGLE_PROJECT_ID가 이 순서대로 사용됩니다.',
       '# GOOGLE_CLOUD_PROJECT=your-project-id',
     ],
-    ['GOOGLE_REVERSE_PROXY', 'string', 'Google 리버스 프록시 URL.', 'GOOGLE_REVERSE_PROXY='],
+    [
+      'GOOGLE_REVERSE_PROXY',
+      'string',
+      'LibreChat의 librechat.yaml에서 endpoints.google.baseURL이 생략되었거나 비어 있을 때 사용되는 Google 리버스 프록시 URL.',
+      'GOOGLE_REVERSE_PROXY=',
+    ],
     [
       'GOOGLE_AUTH_HEADER',
       'boolean',
@@ -1352,13 +1416,13 @@ Bedrock의 Claude Fable/Mythos 클래스 모델은 추론 프로필(inference-pr
       'GOOGLE_MODELS',
       'string',
       '쉼표로 구분된 사용 가능한 Gemini API Google 모델입니다.',
-      'GOOGLE_MODELS=gemini-4-argon,gemini-3.8-flash,gemini-3.7-flash,gemini-3.6-flash,gemini-3.5-flash,gemini-3.5-flash-lite,gemini-3.1-pro-preview,gemini-3.1-pro-preview-customtools,gemini-3.1-flash-lite-preview,gemini-2.5-pro,gemini-2.5-flash,gemini-2.5-flash-lite,gemini-2.0-flash,gemini-2.0-flash-lite',
+      'GOOGLE_MODELS=gemini-4-neon,gemini-helium,gemini-4-hydrogen,gemini-4-argon,gemini-3.8-flash,gemini-3.7-flash,gemini-3.6-flash,gemini-3.5-flash,gemini-3.5-flash-lite,gemini-3.1-pro-preview,gemini-3.1-pro-preview-customtools,gemini-3.1-flash-lite-preview,gemini-2.5-pro,gemini-2.5-flash,gemini-2.5-flash-lite,gemini-2.0-flash,gemini-2.0-flash-lite',
     ],
     [
       'GOOGLE_MODELS',
       'string',
       '쉼표로 구분된 사용 가능한 Vertex AI Google 모델입니다.',
-      'GOOGLE_MODELS=gemini-4-argon,gemini-3.8-flash,gemini-3.7-flash,gemini-3.6-flash,gemini-3.5-flash,gemini-3.5-flash-lite,gemini-3.1-pro-preview,gemini-3.1-pro-preview-customtools,gemini-3.1-flash-lite-preview,gemini-2.5-pro,gemini-2.5-flash,gemini-2.5-flash-lite,gemini-2.0-flash-001,gemini-2.0-flash-lite-001',
+      'GOOGLE_MODELS=gemini-4-neon,gemini-helium,gemini-4-hydrogen,gemini-4-argon,gemini-3.8-flash,gemini-3.7-flash,gemini-3.6-flash,gemini-3.5-flash,gemini-3.5-flash-lite,gemini-3.1-pro-preview,gemini-3.1-pro-preview-customtools,gemini-3.1-flash-lite-preview,gemini-2.5-pro,gemini-2.5-flash,gemini-2.5-flash-lite,gemini-2.0-flash-001,gemini-2.0-flash-lite-001',
     ],
     [
       'GOOGLE_TITLE_MODEL',
@@ -1468,7 +1532,7 @@ Gemini Image Generation은 Gemini API와 Vertex AI를 모두 지원하는 에이
       'OPENAI_MODELS',
       'string',
       '사용 가능한 모델을 쉼표로 구분하여 지정하세요(공백 없음). 첫 번째 모델이 기본값으로 설정됩니다. 내부 설정을 사용하려면 주석 처리된 상태로 두세요.',
-      '# OPENAI_MODELS=gpt-6-astra,gpt-6.1-sol,gpt-6-sol,gpt-6-luna,gpt-5.6,gpt-5.6-terra,gpt-5.6-luna,gpt-5.5,gpt-5.5-pro,chat-latest,gpt-5.4,gpt-5.4-pro,gpt-5.4-mini,gpt-5.4-nano,gpt-5.3-codex,gpt-5.2,gpt-5,gpt-5-codex,gpt-5-mini,gpt-5-nano,o3-pro,o3,o4-mini,gpt-4.1,gpt-4.1-mini,gpt-4.1-nano,o3-mini,o1-pro,o1,gpt-4o,gpt-4o-mini',
+      '# OPENAI_MODELS=gpt-6-astra,gpt-6.2-sol,gpt-6.1-sol,gpt-6-sol,gpt-6-luna,gpt-5.6,gpt-5.6-terra,gpt-5.6-luna,gpt-5.5,gpt-5.5-pro,chat-latest,gpt-5.4,gpt-5.4-pro,gpt-5.4-mini,gpt-5.4-nano,gpt-5.3-codex,gpt-5.2,gpt-5,gpt-5-codex,gpt-5-mini,gpt-5-nano,o3-pro,o3,o4-mini,gpt-4.1,gpt-4.1-mini,gpt-4.1-nano,o3-mini,o1-pro,o1,gpt-4o,gpt-4o-mini',
     ],
     ['DEBUG_OPENAI', 'boolean', 'OpenAI endpoint에 대한 디버그 모드를 활성화합니다.', 'DEBUG_OPENAI=false'],
     [
@@ -1498,7 +1562,7 @@ Gemini Image Generation은 Gemini API와 Vertex AI를 모두 지원하는 에이
     [
       'OPENAI_REVERSE_PROXY',
       'string',
-      '사용 중단됨: OpenAI를 위한 리버스 프록시 설정.',
+      'DEPRECATED: OpenAI의 리버스 프록시 설정입니다. user_provided로 설정하면 각 사용자가 주소와 자신의 키를 직접 입력할 수 있습니다.',
       '# OPENAI_REVERSE_PROXY=',
     ],
     [
@@ -1512,6 +1576,24 @@ Gemini Image Generation은 Gemini API와 Vertex AI를 모두 지원하는 에이
 
 - `OPENAI_TITLE_MODEL`은 이제 더 이상 사용되지 않으며 향후 버전에서 제거될 예정입니다. 대신 `librechat.yaml` 설정의 [`titleModel` 엔드포인트 설정](/docs/configuration/librechat_yaml/object_structure/shared_endpoint_settings#titlemodel)을 사용하세요.
 - `OPENAI_REVERSE_PROXY`는 이제 더 이상 사용되지 않으며 향후 버전에서 제거될 예정입니다. 대신 [custom endpoint](/docs/quick_start/custom_endpoints)를 사용하세요.
+- `OPENAI_REVERSE_PROXY=user_provided`로 설정하면, `OPENAI_API_KEY`에 실제 키가 있더라도 각 사용자가 주소와 키를 직접 입력합니다. [사용자 제공 주소](/docs/configuration/pre_configured_ai/openai#user-provided-address)를 참고하세요.
+
+#### OpenAI 이미지 도구 [#openai-image-tools]
+
+OpenAI Image Tools는 에이전트를 위해 이미지를 생성하고 편집하며, 고유한 `IMAGE_GEN_OAI_*` 변수를 가지고 있습니다. 자세한 내용은 다음을 참조하세요: [OpenAI Image Tools](/docs/configuration/tools/openai_image_gen)
+
+<OptionTable
+  options={[
+    [
+      'IMAGE_GEN_OAI_BASEURL',
+      'string',
+      '이미지 API의 사용자 지정 기본 URL입니다. 여기에 설정한 호환 서버는 이미지를 base64로 반환하거나, LibreChat이 다운로드하는 URL 형태로 반환할 수 있습니다.',
+      '# IMAGE_GEN_OAI_BASEURL=https://...',
+    ],
+  ]}
+/>
+
+[rules for returned URLs](/docs/configuration/tools/openai_image_gen#servers-that-return-a-url)에 있는 규칙에는 서버가 이미지를 어디에 호스팅해야 하는지가 나와 있습니다.
 
 ### Assistants [#assistants]
 
@@ -1575,7 +1657,7 @@ Gemini Image Generation은 Gemini API와 Vertex AI를 모두 지원하는 에이
     [
       'AZURE_OPENAI_BASEURL',
       'string',
-      'Azure OpenAI 엔드포인트의 사용자 지정 기본 URL.',
+      'Azure OpenAI 엔드포인트의 사용자 지정 기본 URL입니다. 사용자가 주소와 자신의 Azure 자격 증명을 직접 입력하도록 하려면 user_provided로 설정합니다.',
       '# AZURE_OPENAI_BASEURL=',
     ],
     [
@@ -1610,6 +1692,8 @@ Gemini Image Generation은 Gemini API와 Vertex AI를 모두 지원하는 에이
     ],
   ]}
 />
+
+`AZURE_OPENAI_BASEURL=user_provided`로 설정하면, `AZURE_API_KEY`에 실제 키가 있더라도 주소와 키 모두 사용자가 제공합니다. `librechat.yaml`의 Azure 그룹은 다르게 처리됩니다. 자세한 내용은 [사용자 제공 기본 URL](/docs/configuration/librechat_yaml/ai_endpoints/azure#user-provided-base-url)을 참조하세요.
 
 ### Tavily [#tavily]
 
@@ -1662,7 +1746,7 @@ API 키는 여기서 받으세요: **https://api.traversaal.ai/dashboard**
     [
       'OPENWEATHER_API_KEY',
       'string',
-      'One Call API 3.0을 위한 OpenWeather API 키.',
+      'OpenWeather One Call API 3.0용 API 키입니다. 계정에 One Call API 구독이 있어야 하며, 새 키는 활성화되는 데 최대 2시간이 걸릴 수 있습니다.',
       'OPENWEATHER_API_KEY=',
     ],
   ]}
@@ -1707,7 +1791,47 @@ API 키는 여기서 받으세요: **https://api.traversaal.ai/dashboard**
 
 `FILE_UPLOAD_SSE_ENABLED=true`를 설정하면, `text/event-stream`을 요청하는 클라이언트는 업로드 처리가 진행되는 동안 1초 간격의 하트비트 이벤트를 수신하며, 이후 `data` 또는 `error` 이벤트와 최종 `close` 이벤트가 이어집니다. SSE를 요청하지 않는 클라이언트는 기존과 동일한 JSON 응답을 계속 수신합니다. 이는 OCR, 파싱 또는 RAG 작업이 길어질 때 리버스 프록시가 유휴 연결을 종료하는 상황을 방지하는 데 유용합니다.
 
-원격 가져오기(remote fetch) 제어는 LibreChat이 HTTP 또는 HTTPS 파일 URL을 로컬, Firebase, Azure 또는 S3/CloudFront 스토리지로 수집할 때 적용됩니다. LibreChat은 선언된 `Content-Length`와 실제로 스트리밍된 바이트를 모두 확인하므로, 원격 서버가 길이를 생략하거나 잘못 기재하더라도 제한이 적용됩니다. 이러한 제어는 [`fileConfig`](/docs/configuration/librechat_yaml/object_structure/file_config)의 업로드당 제한과는 독립적입니다.
+원격 가져오기 제어는 LibreChat이 HTTP 또는 HTTPS 파일 URL을 로컬, Firebase, Azure 또는 S3/CloudFront 스토리지로 가져올 때 적용됩니다. 또한 OpenAI 이미지 도구가 [URL로 반환된 이미지를 다운로드](/docs/configuration/tools/openai_image_gen#servers-that-return-a-url)할 때에도 적용되며, 이 경우 크기 제한은 최대 50 MiB입니다. LibreChat은 선언된 `Content-Length`와 실제로 스트리밍된 바이트를 모두 확인하므로, 원격 서버가 길이를 생략하거나 잘못 표시하더라도 제한이 그대로 적용됩니다. 이러한 제어는 [`fileConfig`](/docs/configuration/librechat_yaml/object_structure/file_config)의 업로드별 제한과는 독립적으로 동작합니다.
+
+## 생성된 이미지 서명 [#generated-image-signing]
+
+LibreChat는 `librechat.yaml`에서 `fileConfig.imageGeneration.contentCredentials.enabled`가 `true`로 설정되어 있을 때, 이 두 개의 PEM 파일을 사용하여 생성된 이미지에 C2PA Content Credentials를 서명합니다. 파일에 포함되어야 하는 내용은 [Content Credentials](/docs/configuration/librechat_yaml/object_structure/file_config#content-credentials)를 참조하세요.
+
+<OptionTable
+  options={[
+    [
+      'IMAGE_SIGNING_KEY_PATH',
+      'string',
+      '암호화되지 않은 PEM 개인 키의 경로입니다.',
+      '# IMAGE_SIGNING_KEY_PATH=/path/to/image-signing.key',
+    ],
+    [
+      'IMAGE_SIGNING_CERT_PATH',
+      'string',
+      'PEM 인증서 파일 경로: 키와 일치하는 인증서를 먼저 두고, 그다음 중간 인증서를 둡니다.',
+      '# IMAGE_SIGNING_CERT_PATH=/path/to/image-signing.pem',
+    ],
+  ]}
+/>
+
+LibreChat 프로세스는 두 파일을 모두 읽을 수 있어야 합니다. Docker Compose를 사용하는 경우, 두 파일이 들어 있는 폴더를 `api` 서비스에 마운트하고 두 변수를 컨테이너 내부의 경로로 설정하세요:
+
+```yaml filename="docker-compose.override.yml"
+services:
+  api:
+    volumes:
+      - type: bind
+        source: /path/to/image-signing
+        target: /app/image-signing
+        read_only: true
+```
+
+```bash filename=".env"
+IMAGE_SIGNING_KEY_PATH=/app/image-signing/image-signing.key
+IMAGE_SIGNING_CERT_PATH=/app/image-signing/image-signing.pem
+```
+
+`api` 서비스는 `.env`에 설정된 `UID`와 `GID`로 실행되므로, 해당 사용자가 파일을 읽을 수 있는 권한을 가져야 합니다. 개별 파일이 아닌 폴더를 마운트하면, 컨테이너가 기존 파일을 대체하는 새로 갱신된 파일 쌍을 인식할 수 있습니다.
 
 ## Code Interpreter [#code-interpreter]
 
@@ -2049,6 +2173,19 @@ LibreChat이 Meilisearch와 데이터베이스 인덱싱 동기화를 시도하�
   ]}
 />
 
+`MEILI_TASK_WAIT_TIMEOUT_MS`를 늘리세요. 대량 가져오기 중이거나 Meilisearch 인스턴스가 느려서 인덱싱이 시간 초과되는 경우에 해당합니다. 대기 시간이 만료되면 LibreChat은 해당 문서를 동기화 대기 상태로 남겨 둡니다. 중복 작업을 피하기 위해 쓰기 요청을 다시 제출하지 않습니다. HTTP 요청 시간 제한은 10초로 그대로 유지됩니다.
+
+<OptionTable
+  options={[
+    [
+      'MEILI_TASK_WAIT_TIMEOUT_MS',
+      'integer',
+      'LibreChat가 대기 중인 Meilisearch 인덱싱 작업을 폴링하는 최대 시간(밀리초)입니다. 기본값: 60000.',
+      'MEILI_TASK_WAIT_TIMEOUT_MS=60000',
+    ],
+  ]}
+/>
+
 ## RAG API [#rag-api]
 
 문서 인덱싱 및 문맥 인식 응답을 위한 Retrieval-Augmented Generation(RAG)을 구성하세요. 자세한 내용은 다음을 참조하세요: **[RAG API Configuration](/docs/configuration/rag_api)**
@@ -2238,7 +2375,7 @@ Scheduled Chats는 실험적 기능이며 [`interface.schedules`](/docs/configur
 
 인메모리 생성 저장소(in-memory generation store)는 프로세스가 살아있는 동안 프로세스 로컬 Event Actor 분리 완료(detached completion)를 지원합니다. Redis 생성 스트림은 지속 가능한 재시작 복구 및 복제본 핸드오프를 추가합니다. 혼합 버전 배포 전 [Generation Protocol Compatibility](/docs/configuration/redis#generation-protocol-compatibility)를 참조하세요.
 
-일반적인 바운드 리스너(bound-listener) 경로를 사용하려면 `AGENT_TRIGGERS_SELF_URL`을 설정하지 마십시오. 내부 이벤트 허용이 TLS 프런트 도어와 같은 다른 HTTP 오리진을 통과해야 하는 경우에만 설정하십시오. 값은 자격 증명이 포함되지 않은 HTTP 또는 HTTPS URL이어야 합니다.
+`AGENT_TRIGGERS_SELF_URL`은 일반적인 바인딩된 리스너 경로에서는 설정하지 마십시오. 내부 이벤트 수신이 TLS 프론트 도어와 같은 다른 HTTP 오리진을 거쳐야 하는 경우, 또는 [외부 Discord 워커](/docs/features/agent_channels/discord/setup#run-external-discord-workers)를 다른 호스트에서 실행하거나 `PORT=0`으로 시작된 API를 대상으로 실행하는 경우에 설정하십시오. 이 값은 HTTP 또는 HTTPS URL이어야 하며, URL에 자격 증명(credentials)이 포함되어서는 안 됩니다.
 
 LibreChat는 인증된 Agent Events API를 제공하며, 인증되지 않은 webhook은 제공하지 않습니다. API 키 기반 신원 확인, Remote Agents 권한, 대상 접근 권한, 멱등성(idempotency), 그리고 Agent Event 전용 속도 제한이 인입(ingress)을 보호합니다. MongoDB 기반의 순서 보장 레인(ordering lane), 액터 메일박스(actor mailbox), 수신 확인(receipt), 리스(lease), 재시도(retry), 데드 레터(dead letter)는 여러 레플리카에 걸친 워커를 지원합니다. 동작 방식과 예제는 [Agent Event Delivery](/docs/features/agents_api#agent-events) 및 [Agents API - Agent Events](/docs/features/agents_api#agent-events)를 참고하세요.
 
@@ -2258,13 +2395,13 @@ LibreChat는 인증된 Agent Events API를 제공하며, 인증되지 않은 web
     [
       'ENABLE_INSIGHTS',
       'boolean',
-      'MongoDB 기반 Insights 대시보드를 활성화합니다. 기본값: false.',
+      'MongoDB 기반 Insights 대시보드를 권한이 있는 일반 사용자(비관리자)에게도 열어줍니다(재시작 필요). 관리자는 librechat.yaml에서 interface.insights가 false로 설정되지 않은 한 기본적으로 이미 접근할 수 있습니다. 기본값: false.',
       'ENABLE_INSIGHTS=false',
     ],
   ]}
 />
 
-활성화되면, 관리자와 `read:insights` 권한을 가진 계정은 모든 에이전트를 검토할 수 있으며, 다른 사용자는 **View insights** 권한이 부여된 에이전트만 검토할 수 있습니다. 쿼리는 테넌트 범위로 제한되며, 저장된 활동 지표와 최근 대화 메타데이터를 제공합니다. 지표 정의와 접근 권한에 대한 자세한 내용은 [관리자 인사이트](/docs/features/insights)를 참조하세요.
+관리자(`ADMIN` 역할)는 `ENABLE_INSIGHTS=false`인 경우에도 [`interface.insights`](/docs/configuration/librechat_yaml/object_structure/interface#insights)를 통해 기본적으로 Insights에 접근할 수 있습니다. `ENABLE_INSIGHTS=true`로 설정하면 관리자가 아닌 사용자에게도 Insights가 열립니다. `read:insights` 권한이 있는 계정은 **All activity**와 테넌트의 모든 에이전트를 검토할 수 있으며, 그 밖의 사용자는 **View insights** 권한을 부여받은 에이전트에 한해서만 검토할 수 있습니다. `ENABLE_INSIGHTS=true`인 경우, `interface.insights`가 `false`로 설정되어 있더라도 관리자는 계속 접근할 수 있습니다. 관리자를 포함한 모든 사용자에 대해 Insights를 끄려면 `librechat.yaml`에서 `interface.insights: false`(또는 `interface.insights.enabled: false`)를 설정하고, `ENABLE_INSIGHTS=false`를 유지하세요. 쿼리는 테넌트 범위로 제한되며, 저장된 활동 지표와 최근 대화 메타데이터를 노출합니다. 지표 정의와 접근 권한에 대한 자세한 내용은 [Admin Insights](/docs/features/insights)를 참조하세요.
 
 ### 감사 로그 [#audit-log]
 
@@ -3098,7 +3235,7 @@ LibreChat은 이메일 요청과 해당 이메일에서 받은 토큰 제출에 
     [
       'ALLOW_PASSWORD_RESET',
       'boolean',
-      '사용자가 직접 비밀번호를 재설정할 수 있는 기능을 활성화하거나 비활성화합니다',
+      '사용자가 직접 비밀번호를 재설정할 수 있는 기능을 활성화하거나 비활성화합니다. 로컬 계정에만 적용됩니다.',
       'ALLOW_PASSWORD_RESET=false',
     ],
     [
@@ -3140,6 +3277,8 @@ LibreChat은 이메일 요청과 해당 이메일에서 받은 토큰 제출에 
   ]}
 />
 
+비밀번호 재설정은 로컬 비밀번호가 설정된 계정에만 적용됩니다. 자세한 내용은 [로컬 계정 전용](/docs/configuration/authentication#local-accounts-only)을 참고하세요.
+
 `ALLOW_EMAIL_CHANGE`에 대해서는 [이메일 주소 변경](/docs/configuration/authentication/email#email-address-change)을, `ENFORCE_TWO_FACTOR_AUTHENTICATION`에 대해서는 [필수 2단계 인증](/docs/configuration/authentication#required-two-factor-authentication)을 참조하세요.
 
 > **빠른 팁:** 등록 기능이 비활성화된 경우에도 `npm run create-user`를 사용하여 데이터베이스에 사용자를 직접 추가할 수 있습니다.
@@ -3161,6 +3300,12 @@ LibreChat은 이메일 요청과 해당 이메일에서 받은 토큰 제출에 
       'integer (milliseconds)',
       '리프레시 토큰 만료 시간.',
       'REFRESH_TOKEN_EXPIRY=(1000 * 60 * 60 * 24) * 7',
+    ],
+    [
+      'REFRESH_TOKEN_GRACE_MS',
+      'integer (milliseconds)',
+      'íƒ­ë“¤ì€ í•˜ë‚˜ì˜ ë¦¬í”„ë ˆì‹œ í† í°ì„ ê³µìœ í•˜ë¯€ë¡œ, í•œ íƒ­ì˜ ë¦¬í”„ë ˆì‹œë¡œ ë°©ê¸ˆ êµì²´ëœ í† í°ì„ ë‹¤ë¥¸ íƒ­ì´ ì‚¬ìš©í•´ ë¦¬í”„ë ˆì‹œë¥¼ ì‹œë„í•  ìˆ˜ ìˆìŠµë‹ˆë‹¤. ì´ ê¸°ê°„ ë™ì•ˆì—ëŠ” ì„¸ì…˜ì„ ë‹¤ì‹œ ë¡œí…Œì´ì…˜í•˜ì§€ ì•Šê³ ë„ í•´ë‹¹ ë¦¬í”„ë ˆì‹œê°€ ì•¡ì„¸ìŠ¤ í† í°ì„ ë°œê¸‰ë°›ìŠµë‹ˆë‹¤. SESSION_EXPIRYì™€ ê°™ì€ ì‚°ìˆ  í‘œí˜„ì‹ì„ í—ˆìš©í•©ë‹ˆë‹¤. 0ì´ë©´ ì¦‰ì‹œ ê±°ë¶€í•©ë‹ˆë‹¤.',
+      'REFRESH_TOKEN_GRACE_MS=60000',
     ],
     [
       'SESSION_COOKIE_SECURE',
@@ -3499,7 +3644,7 @@ LibreChat은 이메일 요청과 해당 이메일에서 받은 토큰 제출에 
     [
       'OPENID_AUTO_REDIRECT',
       'boolean',
-      'OpenID 제공업체로 자동으로 리디렉션할지 여부입니다.',
+      'OpenID 제공자로 로그인 페이지에서 자동 리디렉션할지 여부. 기본값: false. 게시된 정책 링크(interface.privacyPolicy.externalUrl 또는 interface.termsOfService.externalUrl) 또는 interface.termsOfService.modalAcceptance가 설정되어 있으면, 로그인 페이지는 리디렉션 전에 해당 링크(그리고 modalAcceptance가 true인 경우 인라인 modalContent)가 포함된 정책 검토 대화 상자를 엽니다. 계속을 선택하면 OpenID 로그인이 시작되고, 동의하지 않습니다를 선택하면 자동 리디렉션이 취소되어 방문자는 로그아웃 상태를 유지합니다. /login?redirect=false에 방문하면 자동 리디렉션도 건너뜁니다.',
       'OPENID_AUTO_REDIRECT=true',
     ],
     [
@@ -3699,13 +3844,13 @@ LibreChat은 SharePoint Online 및 OneDrive for Business와의 직접적인 통�
     [
       'SHAREPOINT_PICKER_SHAREPOINT_SCOPE',
       'string',
-      '파일 선택기를 위한 SharePoint 전용 OAuth 범위입니다. SharePoint 파일 선택기 인터페이스를 열 때 인증을 위해 사용됩니다.',
+      'SHAREPOINT_BASE_URL 오리진에 대한 파일 선택기용 읽기 전용 SharePoint 범위: AllSites.Read, MyFiles.Read 또는 둘 다. .default 범위는 거부되며, 발급된 토큰에는 다른 SharePoint 위임 권한이 포함되어서는 안 됩니다.',
       'SHAREPOINT_PICKER_SHAREPOINT_SCOPE=https://yourtenant.sharepoint.com/AllSites.Read',
     ],
     [
       'SHAREPOINT_PICKER_GRAPH_SCOPE',
       'string',
-      '파일 다운로드를 위한 Microsoft Graph API 범위입니다. 선택 후 SharePoint에서 파일을 다운로드하는 데 사용됩니다.',
+      'Microsoft Graph 서버가 선택한 파일을 다운로드할 때 사용하는 범위: Files.Read, Files.Read.All 또는 Sites.Read.All. Graph 토큰은 서버에만 남아 있습니다.',
       'SHAREPOINT_PICKER_GRAPH_SCOPE=Files.Read.All',
     ],
   ]}
@@ -3838,6 +3983,12 @@ OpenID가 활성화되면 SAML 인증은 자동으로 비활성화됩니다.
       'boolean',
       '<Optional>: "true"인 경우 전체 SAML Response에 서명합니다. 그렇지 않으면 Assertion에만 서명합니다(기본값).',
       'SAML_USE_AUTHN_RESPONSE_SIGNED=',
+    ],
+    [
+      'SAML_DISABLE_REQUESTED_AUTHN_CONTEXT',
+      'boolean',
+      '<Optional>: "true"로 설정하면 로그인 요청에 인증 컨텍스트가 포함되지 않으며, 로그인 방식은 식별 공급자(Identity Provider)가 결정합니다. Microsoft Entra ID가 AADSTS75011과 함께 MFA 또는 FIDO2 로그인을 거부하는 경우에 사용하세요. "false"이거나 설정하지 않은 경우(기본값)에는 보호된 전송 계층을 통한 비밀번호 로그인이 요청됩니다. 일반 SAML 로그인과 관리자 SAML 로그인 모두에 적용됩니다.',
+      '# SAML_DISABLE_REQUESTED_AUTHN_CONTEXT=',
     ],
   ]}
 />
@@ -4107,7 +4258,7 @@ Mailgun이 구성되지 않은 경우, LibreChat은 SMTP 설정으로 대체됩�
     [
       'AZURE_STORAGE_PUBLIC_ACCESS',
       'boolean',
-      '업로드된 blob을 공개적으로 읽을 수 있도록 설정합니다. 기본값: true; blob을 비공개로 유지하려면 false로 설정하세요.',
+      '컨테이너를 생성할 때 공개 Blob 액세스 허용 (기본값 true). 비공개 스토리지를 사용하려면 이 값을 false로 설정하고, Azure에 있는 기존 컨테이너가 비공개인지 확인하세요.',
       'AZURE_STORAGE_PUBLIC_ACCESS=false',
     ],
     [
@@ -4169,6 +4320,18 @@ Mailgun이 구성되지 않은 경우, LibreChat은 SMTP 설정으로 대체됩�
 
 > **Markdown 예시:** `CUSTOM_FOOTER=[Link 1](http://example1.com) | [Link 2](http://example2.com)`
 
+#### 로고 및 아이콘 [#logo-and-icon]
+
+[`librechat.yaml`](/docs/configuration/librechat_yaml/object_structure/interface#logo)의 `interface.logo`에 대한 대체 값입니다. 각 변수는 해당 yaml 필드가 설정되지 않은 경우에만 사용됩니다. 값은 http(s) URL 또는 앱에서 제공하는 경로여야 하며, 그 외의 값은 경고와 함께 무시되고 기본 제공 로고가 그대로 유지됩니다.
+
+<OptionTable
+  options={[
+    ['APP_LOGO_URL', 'string', '로그인, 회원가입, OAuth 및 채널 연결 페이지와 확장된 사이드바 헤더에 표시되는 로고. interface.logo.url과 동일합니다.', '# APP_LOGO_URL=https://example.com/logo.svg'],
+    ['APP_LOGO_DARK_URL', 'string', '다크 모드에서 APP_LOGO_URL 대신 표시되는 로고. interface.logo.darkUrl과 동일합니다.', '# APP_LOGO_DARK_URL=https://example.com/logo-dark.svg'],
+    ['APP_ICON_URL', 'string', '브라우저 탭 및 홈 화면 아이콘이며, 서버 시작 시 한 번 읽습니다. interface.logo.iconUrl과 동일합니다.', '# APP_ICON_URL=https://example.com/icon.png'],
+  ]}
+/>
+
 #### 테마 색상 [#theme-colors]
 
 <OptionTable
@@ -4219,14 +4382,14 @@ Google Tag Manager는 사용자가 분석 동의 배너에 동의한 후에만 �
 
 #### 대화 가져오기 [#conversation-import]
 
-메모리 문제를 방지하기 위해 대화 파일 가져오기 제한을 구성하세요.
+여기에서 업로드 한도를 설정하세요. 개별 JSON 파일, 압축되지 않은 ZIP 항목 및 백그라운드 작업에 대한 한도는 [conversationImports](/docs/configuration/librechat_yaml/object_structure/conversation_imports)에서 구성합니다. 설정의 가져오기와 [스크립트용 가져오기 주소](/docs/features/import_convos#import-from-a-script) 모두 이 한도를 따릅니다.
 
 <OptionTable
   options={[
     [
       'CONVERSATION_IMPORT_MAX_FILE_SIZE_BYTES',
       'number',
-      '대화 가져오기를 위한 최대 파일 크기(바이트 단위). 기본값: 0 (제한 없음). 예시: 262144000 (250 MiB).',
+      'JSON 또는 ZIP 대화 내보내기 파일의 최대 업로드 크기(바이트 단위)입니다. 서버의 기본값은 262144000(250 MiB)입니다.',
       '# CONVERSATION_IMPORT_MAX_FILE_SIZE_BYTES=262144000',
     ],
   ]}
@@ -4554,8 +4717,8 @@ Redis는 LibreChat에 상당한 성능 향상을 제공하며 수평적 확장 �
     [
       'REDIS_RETRY_MAX_ATTEMPTS',
       'number',
-      '재연결 시도의 최대 횟수입니다. 무제한 시도를 원하면 0으로 설정합니다. 기본값: 10.',
-      '# REDIS_RETRY_MAX_ATTEMPTS=10',
+      '재연결 시도 최대 횟수입니다. 기본값: 0(무제한). 양수 값을 설정하면 해당 횟수만큼 시도한 후 재연결을 중단합니다.',
+      '# REDIS_RETRY_MAX_ATTEMPTS=0',
     ],
     [
       'REDIS_RETRY_MAX_DELAY',

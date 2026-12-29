@@ -1,10 +1,11 @@
 ---
 title: Authentifizierungssystem
+seoTitle: LibreChat Authentication Settings und Variablen
 icon: BookOpen
 description: >-
-  Umgebungsvariablen für Registrierung, Anmeldung, E-Mail-Verifizierung,
-  Passwort-Zurücksetzen, Zwei-Faktor-Authentifizierung, Passkeys, Sitzungen und
-  die Benutzerverwaltungsskripte
+  Umgebungsvariablen für die LibreChat-Registrierung, Anmeldung,
+  E-Mail-Verifizierung, Zwei-Faktor-Authentifizierung, Passkeys und Sitzungen
+  sowie die Skripte zur Benutzerverwaltung
 ---
 
 Was Benutzer beim Registrieren und Anmelden sehen, ist auf der Funktionsseite [Authentifizierung](/docs/features/authentication) beschrieben. Die anbieterspezifische Einrichtung befindet sich in den Anleitungen [OAuth2 und OpenID Connect](/docs/configuration/authentication/OAuth2-OIDC), [SAML](/docs/configuration/authentication/SAML), [LDAP](/docs/configuration/authentication/ldap), [E-Mail](/docs/configuration/authentication/email) und [Passkeys](/docs/configuration/authentication/passkeys). Erlaubte E-Mail-Domains und die Reihenfolge der Anmeldeschaltflächen werden im Block [`registration`](/docs/configuration/librechat_yaml/object_structure/registration) von `librechat.yaml` festgelegt.
@@ -37,7 +38,7 @@ Kurztipps:
 <ThemeImage
   light="/images/features/authentication/register-light.png"
   dark="/images/features/authentication/register-dark.png"
-  alt="Das Registrierungsformular „Create your account“ mit den Feldern Full name, Username (optional), Email, Password und Confirm password"
+  alt="Das Registrierungsformular „Create your account“ mit den Feldern Full name, Username (optional), Email, Password und Confirm password oberhalb der Anbieter-Schaltflächen"
 />
 
 ## E-Mail-Verifizierung und Passwort-Zurücksetzen [#email-verification-and-password-reset]
@@ -47,9 +48,15 @@ Wenn ein [E-Mail-Dienst](/docs/configuration/authentication/email) konfiguriert 
 <OptionTable
   options={[
     ['ALLOW_UNVERIFIED_EMAIL_LOGIN', 'boolean', 'Erlaube Benutzern die Anmeldung, bevor ihre E-Mail-Adresse verifiziert ist. Bei false können nicht verifizierte Benutzer sich nicht anmelden, und Konten, die nie verifiziert werden, werden nach einer Woche gelöscht.','ALLOW_UNVERIFIED_EMAIL_LOGIN=true'],
-    ['ALLOW_PASSWORD_RESET', 'boolean', 'Zeigt den Link „Passwort vergessen?“ an und erlaubt das Zurücksetzen von Passwörtern. Zurücksetzungslinks sind 15 Minuten gültig, und ein erfolgreiches Zurücksetzen beendet alle Sitzungen des Kontos. Ohne E-Mail-Dienst wird der Link jedem, der die Adresse eingibt, direkt auf der Seite angezeigt. Aktiviere dies daher nur zusammen mit E-Mail.','ALLOW_PASSWORD_RESET=false'],
+    ['ALLOW_PASSWORD_RESET', 'boolean', 'Zeige den Link „Passwort vergessen?“ an und erlaube Passwortzurücksetzungen über die konfigurierte E-Mail-Zustellung. Links sind 15 Minuten lang gültig, und eine erfolgreiche Zurücksetzung beendet die Sitzungen des Kontos. Zurücksetzungsdaten werden niemals auf der Seite zurückgegeben.','ALLOW_PASSWORD_RESET=false'],
   ]}
 />
+
+### Nur lokale Konten [#local-accounts-only]
+
+Lokale Passwörter und das Zurücksetzen von Passwörtern gelten nur für lokale Konten. Konten, die sich über OpenID, SAML, LDAP oder einen Social Login (Google, GitHub, Discord, Facebook, Apple) anmelden, verwenden weiterhin diese Anmeldung, auch bei der lokalen Anmeldung im Admin-Panel. Ein Passwort, das mit dem `reset-password`-Skript gesetzt wird, gilt ebenfalls nur für lokale Konten. Ältere Konten ohne gespeicherte Anmeldemethode funktionieren wie bisher.
+
+Wenn Sie eine solche Anmeldung deaktivieren, zum Beispiel durch Entfernen von LDAP, müssen diese Konten diese Anmeldung oder die, die sie ersetzt, wieder verfügbar haben.
 
 ## Zwei-Faktor-Authentifizierung [#two-factor-authentication]
 
@@ -59,7 +66,7 @@ E-Mail- und Passwort-Benutzer sowie LDAP-Benutzer können 2FA jederzeit selbst u
 
 Setzen Sie `ENFORCE_TWO_FACTOR_AUTHENTICATION=true`, um die Zwei-Faktor-Authentifizierung (2FA) für lokale Konten und LDAP-Konten verpflichtend zu machen:
 
-- Ein Benutzer ohne 2FA, der sich anmeldet (mit Passwort, LDAP-Zugangsdaten oder einem Passkey), erhält keine Sitzung, bis die Einrichtung abgeschlossen ist. Er landet auf dem Bildschirm **Zwei-Faktor-Authentifizierung erforderlich**, scannt einen QR-Code, bestätigt einen Code und speichert seine Backup-Codes. Die Einrichtungssitzung ist 10 Minuten gültig; läuft sie ab, beginnt der Benutzer erneut auf der Anmeldeseite.
+- Ein Benutzer ohne 2FA, der sich anmeldet (mit Passwort, LDAP-Zugangsdaten oder einem Passkey), erhält keine Sitzung, bis die Einrichtung abgeschlossen ist. Er gelangt auf den Bildschirm **Zwei-Faktor-Authentifizierung einrichten**, scannt einen QR-Code, bestätigt einen Code und speichert seine Backup-Codes. Die Einrichtungssitzung ist 10 Minuten gültig; läuft sie ab, beginnt er erneut auf der Anmeldeseite.
 - Benutzer, die bereits angemeldet sind, werden beim nächsten Überprüfen oder Aktualisieren ihrer Sitzung in dieselbe Einrichtung geleitet, und Zugriffstokens, die vor der Registrierung ausgestellt wurden, funktionieren nicht mehr.
 - Nach der Registrierung zeigt die Steuerung **Disable 2FA** den Hinweis **Required by administrator**, und der Server verweigert das Deaktivieren der 2FA. Benutzer können weiterhin Backup-Codes neu generieren.
 - Ein föderiertes Konto, das sich bei aktivierter Durchsetzung mit einem Passwort anzumelden versucht, wird aufgefordert, stattdessen seinen Identity Provider zu verwenden.
@@ -178,6 +185,83 @@ Um einen Benutzer zu löschen, können Sie das delete-user Skript verwenden:
    ```
 
 Ersetzen Sie `email@domain.com` durch die E-Mail-Adresse des Benutzers, den Sie löschen möchten.
+
+## Code-Uploads wiederherstellen Skript [#recover-code-uploads-script]
+
+Wenn ein Upload zum [Code Interpreter](/docs/features/code_interpreter) unterbrochen wird, beispielsweise durch einen Timeout oder einen Serverneustart, kann LibreChat unter Umständen nicht feststellen, ob die Datei angekommen ist. Die Datei bleibt dann im Status „Ergebnis unbekannt“ hängen: Sie kann nicht gelöscht oder in den Papierkorb verschoben werden, und sie verhindert außerdem die Löschung des Kontos des Eigentümers. Das Skript `recover-code-uploads` gibt diese hängenden Beanspruchungen frei. Es löscht keine Dateien.
+
+### 1. Vorschau der hängengebliebenen Dateien [#1-preview-the-stuck-files]
+
+Ohne Optionen ist das Skript ein reiner Testlauf ohne Schreibzugriff. Es kann ausgeführt werden, während LibreChat läuft:
+
+1. Für die Standard-`docker-compose.yml`:
+   ```bash
+   docker compose exec api npm run recover-code-uploads
+   ```
+
+2. Für die `deploy-compose.yml`:
+   ```bash
+   docker exec -it LibreChat-API /bin/sh -c "cd .. && npm run recover-code-uploads"
+   ```
+
+3. Für die lokale Entwicklung (vom Projektstammverzeichnis aus):
+   ```bash
+   npm run recover-code-uploads
+   ```
+
+Die JSON-Ausgabe zählt hängengebliebene Dateien insgesamt und pro Mandant (`tenants`) und listet sie anhand ihrer ID auf (`records`). Dateinamen werden nicht ausgegeben. Eine Vorschau, die während LibreChat läuft, kann auch Uploads enthalten, die noch nicht abgeschlossen sind.
+
+Jede Datei hat eine `classification`, die bestimmt, ob `--apply` sie freigibt:
+
+| Klassifizierung | Bedeutung | Wird durch `--apply` freigegeben |
+| -------------- | ------- | --------------------- |
+| `code` | Als Code Interpreter-Datei markiert | Ja |
+| `unclassified` | Keine Code Interpreter- oder File Search-Markierung, z. B. ein Upload bei der ersten Nachricht, der gespeichert wurde, bevor er abgeschlossen war | Nur mit `--include-unclassified` |
+| `search` | Trägt zusätzlich File Search-Markierungen (Vector Store) | Nur mit `--include-search`; zuerst den Vector Store prüfen |
+
+Füge Optionen nach `--` hinzu, zum Beispiel `npm run recover-code-uploads -- --tenant acme`:
+
+| Option | Wirkung |
+| ------ | ------ |
+| `--tenant <id>` | Auf einen Mandanten beschränken |
+| `--no-tenant` | Auf Dateien ohne Mandanten beschränken (einschließlich Einzelmandanten-Bereitstellungen) |
+| `--user <objectId>` | Auf einen Benutzer beschränken |
+| `--file-id <id>` | Eine Datei anhand ihrer `file_id` gezielt ansprechen, unabhängig von ihrer Klassifizierung |
+| `--include-unclassified` | Zusätzlich `unclassified`-Dateien freigeben |
+| `--include-search` | Zusätzlich `search`-Dateien freigeben |
+| `--limit <n>` | Anzahl der in `records` aufgelisteten Dateien (Standard 500, Maximum 10000); es begrenzt nicht, was freigegeben wird |
+
+### 2. Festgefahrene Ansprüche freigeben [#2-release-the-stuck-claims]
+
+<Callout type="warning" title="Stoppe zuerst alle LibreChat-Serverprozesse">
+Bevor Sie `--apply` verwenden, stoppen Sie **alle** LibreChat-Serverprozesse, einschließlich jeder Replik und jedes Workers auf jedem Host, und lassen Sie die Datenbank laufen. Ein laufender Server kann noch Claims für gerade laufende Uploads halten und unterbrochene Uploads im Speicher merken. Warten Sie nach dem Stoppen, bis bereits an den Code Interpreter gesendete Uploads abgeschlossen sind oder ein Timeout erreicht haben (mindestens 120 Sekunden bei Batch-Uploads). `--writers-paused` ist Ihre Bestätigung, dass Sie dies getan haben; das Skript kann dies nicht überprüfen.
+</Callout>
+
+Bei gestoppten Servern den Probelauf erneut ausführen und anschließend dieselben Filter mit `--apply --writers-paused` hinzufügen.
+
+1. Für die Standard-`docker-compose.yml`:
+   ```bash
+   docker compose stop api
+   docker compose run --rm --no-deps -w /app api npm run recover-code-uploads
+   docker compose run --rm --no-deps -w /app api npm run recover-code-uploads -- --apply --writers-paused
+   docker compose up -d api
+   ```
+
+2. Für die `deploy-compose.yml`:
+   ```bash
+   docker compose -f deploy-compose.yml stop api
+   docker compose -f deploy-compose.yml run --rm --no-deps -w /app api npm run recover-code-uploads
+   docker compose -f deploy-compose.yml run --rm --no-deps -w /app api npm run recover-code-uploads -- --apply --writers-paused
+   docker compose -f deploy-compose.yml up -d api
+   ```
+
+3. Für die lokale Entwicklung (aus dem Projektstammverzeichnis, bei gestopptem Server):
+   ```bash
+   npm run recover-code-uploads
+   npm run recover-code-uploads -- --apply --writers-paused
+   ```
+
+`resolvedFiles` und `releasedClaims` melden, was freigegeben wurde. Exit-Status `2` nach `--apply` bedeutet, dass während des Laufs Dateien geändert wurden oder fehlerhafte Daten enthielten und übersprungen wurden. Exit-Status `1` bedeutet, dass der Lauf fehlgeschlagen ist. In beiden Fällen die Server gestoppt lassen und den Testlauf (Dry Run) erneut ausführen.
 
 ## Backup-Code-Kompatibilität [#backup-code-compatibility]
 

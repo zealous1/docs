@@ -1,11 +1,11 @@
 ---
 title: Ortam Değişkenleri
+seoTitle: 'LibreChat .env Dosyası: Ortam Değişkenleri Referansı'
 icon: Variable
 description: >-
-  `.env` dosyasını kullanarak uygulamanızın ortamını yapılandırmaya yönelik
-  kapsamlı kılavuz. Bu belge, uygulamanızın farklı bağlamlardaki davranışını
-  şekillendirecek ortam değişkenlerini anlamanız ve özelleştirmeniz için tek
-  durak noktanızdır.
+  LibreChat .env dosyası için referans: sunucu ve bağlantı noktası, veritabanı,
+  kimlik bilgileri, yapay zeka sağlayıcı anahtarları, oturum açma, günlük kaydı,
+  dosya yüklemeleri ve diğer değişkenler.
 ---
 
 `.env` dosyası ile uygulamanızın ortamını yapılandırmaya yönelik kapsamlı kılavuza hoş geldiniz. Bu belge, uygulamanızın farklı bağlamlardaki davranışını şekillendirecek ortam değişkenlerini anlamanız ve özelleştirmeniz için tek durak noktanızdır.
@@ -84,15 +84,27 @@ Değerler negatif olmayan güvenli tam sayılar olmalıdır; geçersiz değerler
 
 ### Trust proxy [#trust-proxy]
 
-Express uygulamasına en fazla n sayıda atlama uzaklığındaki adresi kullanın.
-req.socket.remoteAddress ilk atlamadır ve geri kalanlar X-Forwarded-For başlığında sağdan sola doğru aranır.
-0 değeri, güvenilmeyen ilk adresin req.socket.remoteAddress olacağı, yani bir reverse proxy olmadığı anlamına gelir.
-`TRUST_PROXY` ortam değişkeninin varsayılan değeri `1` olarak ayarlanmıştır.
+<Callout type="warning" title="Kırıcı değişiklik: varsayılan değer artık 0">
+  Önceki sürümler `TRUST_PROXY` değerini varsayılan olarak `1` yapıyordu. Bu varsayılana güvenen ve ters proxy arkasında çalışan bir dağıtım, artık her istek için proxy'nin adresini görüyor; bu nedenle IP bazlı hız sınırları ve yasaklar tüm kullanıcılara aynı anda uygulanıyor. API bağlantı noktasına doğrudan erişimi kapattıktan sonra proxy atlama sayısını açıkça ayarlayın.
+</Callout>
 
-Bunun hakkında daha fazla bilgi için [Express.js - trust proxy](https://expressjs.com/en/guide/behind-proxies.html) bölümüne bakın.
+`TRUST_PROXY`, LibreChat'in önündeki ve istemci adresi için güvenilen ters proxy sayısıdır. Varsayılan değer `0`'dır: LibreChat, soket eşinin adresini kullanır ve `X-Forwarded-For` ile ilgili iletilen başlıkları yok sayar. Yalnızca LibreChat, o sayıda güvenilir proxy'nin arkasında çalışıyorsa pozitif bir atlama (hop) sayısı ayarlayın. Tam sayı olmayan her değer, boş değer dahil, `0` olarak kabul edilir.
+
+Bir hop (atlama) sayısı belirlediğinizde, her isteğin proxy üzerinden geçmesi için API portuna doğrudan erişimi kısıtlayın ve proxy'nin, istemci tarafından sağlanan yönlendirme başlıklarına eklemek yerine bunları değiştirmesini sağlayın. Aksi halde bir istemci, hız sınırlamalarının, yasaklamaların ve günlüklerin dikkate alacağı adresi seçebilir.
+
+Paketle gelen Nginx dağıtımı (`deploy-compose.yml`), `TRUST_PROXY=1` değerini ayarlar, API portunu özel tutar ve Nginx'in iletilen (forwarded) başlıkları değiştirmesini sağlar. Varsayılan `docker-compose.yml` ise API portunu doğrudan yayınlar ve `TRUST_PROXY=0` değerini ayarlar; önüne kendi ters proxy'nizi (reverse proxy) koymak isterseniz, önce doğrudan portu kapatın, ardından bir Compose override dosyasıyla bu değeri yükseltin.
+
+[Express.js - trust proxy](https://expressjs.com/en/guide/behind-proxies.html) için hop sayılarının nasıl değerlendirildiğine bakın.
 
 <OptionTable
-  options={[['TRUST_PROXY', 'number', 'Sıçrama sayısını belirtir.', 'TRUST_PROXY=1']]}
+  options={[
+    [
+      'TRUST_PROXY',
+      'number',
+      'Güvenilir ters proxy atlama sayısı. Varsayılan: 0 (iletilen başlıklar yok sayılır).',
+      'TRUST_PROXY=0',
+    ],
+  ]}
 />
 
 ### Güvenilir Kiracı Başlığı (Trusted Tenant Header) [#trusted-tenant-header]
@@ -133,6 +145,12 @@ LibreChat, veritabanında depolanan desteklenen kimlik bilgilerini şifrelemek i
       'string',
       'Kimlik bilgilerini güvenli bir şekilde saklamak için 16 baytlık IV (32 onaltılık karakter).',
       'CREDS_IV=',
+    ],
+    [
+      'CREDS_KEY_PREVIOUS',
+      'string',
+      'Önceki `CREDS_KEY` (64 onaltılık karakter), yalnızca `CREDS_KEY` anahtarı döndürülürken ayarlanır. Bu anahtarla şifrelenmiş, kayıtlı Discord kimlik bilgileri ve sıraya alınmış Discord etkileşimleri okunabilir durumda kalır ve yeni değerler `CREDS_KEY` kullanır. Diğer kimlik bilgileri için önceki anahtarı okuyan bir mekanizma yoktur. Bkz. [Anahtarları yükseltme ve döndürme](/docs/features/agent_channels/discord/setup#upgrade-and-rotate-keys).',
+      '# CREDS_KEY_PREVIOUS=',
     ],
     [
       'LIBRECHAT_TEMP_CREDENTIALS_PATH',
@@ -279,8 +297,14 @@ Farklıysa bunu MongoDB URI'niz ile değiştirin. URI içerisindeki veritabanı 
     [
       'MONGO_MAX_IDLE_TIME_MS',
       'number',
-      'Bir bağlantının havuzdan kaldırılıp kapatılmadan önce boşta kalabileceği maksimum milisaniye sayısı.',
+      'Bağlantının, kapatılıp havuzdan kaldırılmadan önce havuzda boşta kalabileceği en fazla milisaniye süresi. Ayarlanmadığında varsayılan olarak 60000 (1 dakika) kullanılır; böylece yük dengeleyiciler, NAT ağ geçitleri ve güvenlik duvarları boşta kalan bağlantıları sessizce düşürmez. Devre dışı bırakmak için 0 olarak ayarlayın. MONGO_URI içinde zaten bulunan bir maxIdleTimeMS değeri korunur.',
       '# MONGO_MAX_IDLE_TIME_MS=',
+    ],
+    [
+      'MONGO_HEARTBEAT_FREQUENCY_MS',
+      'number',
+      'Sürücünün topoloji değişikliklerini (ör. replika seti seçimi) algılamak için her sunucuya ne sıklıkta ping gönderdiğini milisaniye cinsinden belirtir. Ayarlanmadığında MongoDB sürücüsünün varsayılan değeri (10000) kullanılır.',
+      '# MONGO_HEARTBEAT_FREQUENCY_MS=',
     ],
     [
       'MONGO_WAIT_QUEUE_TIMEOUT_MS',
@@ -332,7 +356,7 @@ LibreChat'i yerel kullanım veya özel alan adı dağıtımı için yapılandır
     [
       'DOMAIN_CLIENT',
       'string',
-      'İstemci tarafı etki alanını belirtir.',
+      'LibreChat istemcisinin genel URL\'si, varsa yol önekiyle birlikte.',
       'DOMAIN_CLIENT=http://localhost:3080',
     ],
     [
@@ -362,9 +386,7 @@ LibreChat'i yerel kullanım veya özel alan adı dağıtımı için yapılandır
   ]}
 />
 
-LibreChat'i özel bir alan adına dağıtırken, `http://localhost:3080` ifadesini dağıttığınız URL ile değiştirin.
-
-- örneğin `https://librechat.example.com`.
+LibreChat'i özel bir alan adına dağıtırken, `http://localhost:3080` yerine genel URL'nizi kullanın, örneğin `https://librechat.example.com`. [LibreChat'i bir alt yol altında barındırıyorsanız](/docs/remote/nginx#hosting-librechat-under-a-subpath), bunu `DOMAIN_CLIENT` içine ekleyin, örneğin `DOMAIN_CLIENT=https://example.com/chat`.
 
 ### Arama Motorlarının İndekslemesini Engelleme [#prevent-public-search-engines-indexing]
 
@@ -694,7 +716,7 @@ Tek bir merkezi gözlemlenebilirlik projesi için standart Langfuse değişkenle
   ]}
 />
 
-Tam `LANGFUSE_PUBLIC_KEY` ve `LANGFUSE_SECRET_KEY` ortam kimlik bilgileri olmadan yapılan tek kiracılı (single-tenant) bir dağıtımda, yetkili bir yönetici **Ayarlar → Langfuse** altında şifreli bir bağlantı yapılandırabilir. Tam ortam kimlik bilgileri önceliklidir ve bu ayarı gizler. Fanout dağıtımları, fanout ve kiracı dışa aktarımı etkinleştirildiğinde kiracı bağlantısı için aynı ayarı kullanır.
+Tek kiracılı bir dağıtımda, eksiksiz `LANGFUSE_PUBLIC_KEY` ve `LANGFUSE_SECRET_KEY` ortam kimlik bilgileri bulunmadığında, yetkili bir yönetici **Ayarlar → Entegrasyonlar → Langfuse** altında şifrelenmiş tek bir bağlantı yapılandırabilir. Eksiksiz ortam kimlik bilgileri önceliklidir ve bu ayarı gizler. Fanout dağıtımları, fanout ve kiracı dışa aktarımı etkinleştirildiğinde kiracı bağlantısı için aynı ayarı kullanır.
 
 `LANGFUSE_BASE_URL` kanoniktir. `LANGFUSE_HOST` ve `LANGFUSE_BASEURL` uyumluluk takma adları olarak kalmaya devam eder ve yalnızca kanonik ayar mevcut olmadığında bu sırayla kontrol edilirler.
 
@@ -731,7 +753,7 @@ LibreChat, genel API, HTTP, MongoDB, Mongoose, Redis ve giden istek görünürl�
     [
       'OTEL_SERVICE_VERSION',
       'string',
-      'OpenTelemetry\'ye bildirilen servis sürümü. Ayarlanmadığında varsayılan olarak paket sürümünü kullanır.',
+      'OpenTelemetry\'ye bildirilen servis sürümü. Ayarlanmamışsa sırasıyla BUILD_COMMIT ve ardından npm_package_version değerlerine geri döner.',
       '# OTEL_SERVICE_VERSION=',
     ],
     [
@@ -1068,6 +1090,42 @@ LibreChat içindeki mevcut endpoint'leri özelleştirmek için `ENDPOINTS` satı
   ]}
 />
 
+MCP sunucuları ve bunların OAuth istekleri, bu değişkenler için kendi kurallarını izler; `NO_PROXY` kuralının ne zaman uygulandığı da buna dahildir. Bkz. [MCP sunucuları giden bir proxy arkasında](/docs/configuration/librechat_yaml/object_structure/mcp_settings#mcp-servers-behind-an-outbound-proxy).
+
+LibreChat, OpenID ve diğer uzak HTTPS avatar indirmeleri için `NO_PROXY` ile eşleşmediği sürece `PROXY` kullanır. Proxy üzerinden yapılan indirmeler 10 saniye sonunda zaman aşımına uğrar.
+
+LibreChat, avatar ana bilgisayar adını yerel olarak çözümlediğinde özel IP adreslerini engeller ve proxy'den doğrulanmış IP adresine tünel oluşturmasını ister. Yerel DNS çözümlemesi başarısız olursa, LibreChat ana bilgisayar adını proxy'ye gönderir; bu nedenle proxy'nin adı çözümlemesi ve hedefleri filtrelemesi gerekir.
+
+#### Proxy URL'leri [#proxy-urls]
+
+`PROXY`, `HTTP_PROXY` ve `HTTPS_PROXY`, `http://proxy.example.com:3128` veya `socks5://proxy-user:proxy-password@proxy.example.com:1080` gibi bir URL alır.
+
+- **Protokoller:** `http://`, `https://`, `socks://` ve `socks5://`.
+- **Giriş:** URL'nin içine yerleştirin. Kullanıcı adı ve paroladaki özel karakterleri URL kodlaması ile yazın (`@` yerine `%40`, `:` yerine `%3A`, `#` yerine `%23`, `/` yerine `%2F`) ve düz bir `%` karakterini `%25` olarak yazın.
+- **IPv6:** Köşeli parantez içinde bir IPv6 proxy adresi yazın, örneğin `socks5://[::1]:1080`.
+
+Model sağlayıcıları ve [MCP sunucuları](/docs/configuration/librechat_yaml/object_structure/mcp_settings#mcp-servers-behind-an-outbound-proxy) bir SOCKS URL'sini aynı şekilde okur ve istek zaman aşımı ayarları SOCKS proxy üzerinden de geçerlidir.
+
+<Callout type="warning" title="Updating: bir SOCKS proxy girişindeki bir %">
+  SOCKS proxy'nin kullanıcı adı ve parolası artık URL-decode edilmektedir. Bunlardan biri, `PROXY`, `HTTP_PROXY`, `HTTPS_PROXY` veya bir MCP sunucusunun `proxy` alanında, iki onaltılık basamakla birlikte gelen gerçek bir `%` karakteri içeriyorsa, bu `%` karakterini `%25` olarak yazın.
+</Callout>
+
+Bazı istekler SOCKS proxy kullanamaz ve HTTP veya HTTPS proxy kullanmak zorundadır. SOCKS üzerinden bu istekler başarısız olur ve doğrudan bağlantıya geri dönüş (fallback) yapılmaz:
+
+- Amazon Bedrock
+- Sağlayıcıdan alınan model listeleri ve OpenRouter akıl yürütme çabası (reasoning effort) sorguları
+- OpenID imzalama anahtarları; [`OPENID_REUSE_TOKENS`](/docs/configuration/authentication/OAuth2-OIDC/token-reuse) tarafından ve [Agents API](/docs/features/agents_api) için OIDC tokenları tarafından kullanılır.
+- Kendi uç nokta (endpoint) adresleri, `librechat.yaml` dışında, örneğin yönetici panelinde kaydedilmiş olanlar
+- Konuşmadan metne ve metinden konuşmaya
+- Mistral OCR
+- OpenAI görsel araçları ve Flux ile görsel düzenleme
+- [Bir URL olarak döndürülen görseller](/docs/configuration/tools/openai_image_gen#servers-that-return-a-url) OpenAI görsel araçlarına aittir; ancak URL, `IMAGE_GEN_OAI_BASEURL` kaynağında (origin) yer alıyorsa bu durum geçerli değildir.
+- Eylemler
+- Web araması
+- HTTPS avatar indirmeleri
+
+Eylemler ve web araması `PROXY` değişkenini okumaz; bu nedenle proxy adresini `HTTP_PROXY` ve `HTTPS_PROXY` içinde vermelisiniz. Diğerleri önce `PROXY` değişkenini okur: bunlardan herhangi birini kullanıyorsanız, değişkeni bir HTTP veya HTTPS proxy'sine ayarlayın ya da doğrudan bağlanmak için ana bilgisayarı `NO_PROXY` içinde listeleyin.
+
 ### Bilinen endpoint'ler - `librechat.yaml` [#known-endpoints---librechatyaml]
 
 - ayrıca bakınız: [Custom Endpoints & Configuration](/docs/configuration/librechat_yaml)
@@ -1343,7 +1401,12 @@ Bedrock üzerindeki Claude Fable/Mythos sınıfı modeller yalnızca çıkarım 
       'Vertex AI için Google Cloud proje kimliği. VERTEX_PROJECT_ID\'den sonra kontrol edilir; ardından sırasıyla GCLOUD_PROJECT ve GOOGLE_PROJECT_ID yedek olarak kullanılır.',
       '# GOOGLE_CLOUD_PROJECT=your-project-id',
     ],
-    ['GOOGLE_REVERSE_PROXY', 'string', 'Google ters vekil sunucu URL\'si.', 'GOOGLE_REVERSE_PROXY='],
+    [
+      'GOOGLE_REVERSE_PROXY',
+      'string',
+      'Google için ters vekil (reverse proxy) URL\'si; librechat.yaml içinde endpoints.google.baseURL atlandığında veya boş bırakıldığında kullanılır.',
+      'GOOGLE_REVERSE_PROXY=',
+    ],
     [
       'GOOGLE_AUTH_HEADER',
       'boolean',
@@ -1354,13 +1417,13 @@ Bedrock üzerindeki Claude Fable/Mythos sınıfı modeller yalnızca çıkarım 
       'GOOGLE_MODELS',
       'string',
       'Virgülle ayrılmış, mevcut Gemini API Google modelleri.',
-      'GOOGLE_MODELS=gemini-4-argon,gemini-3.8-flash,gemini-3.7-flash,gemini-3.6-flash,gemini-3.5-flash,gemini-3.5-flash-lite,gemini-3.1-pro-preview,gemini-3.1-pro-preview-customtools,gemini-3.1-flash-lite-preview,gemini-2.5-pro,gemini-2.5-flash,gemini-2.5-flash-lite,gemini-2.0-flash,gemini-2.0-flash-lite',
+      'GOOGLE_MODELS=gemini-4-neon,gemini-helium,gemini-4-hydrogen,gemini-4-argon,gemini-3.8-flash,gemini-3.7-flash,gemini-3.6-flash,gemini-3.5-flash,gemini-3.5-flash-lite,gemini-3.1-pro-preview,gemini-3.1-pro-preview-customtools,gemini-3.1-flash-lite-preview,gemini-2.5-pro,gemini-2.5-flash,gemini-2.5-flash-lite,gemini-2.0-flash,gemini-2.0-flash-lite',
     ],
     [
       'GOOGLE_MODELS',
       'string',
       'Virgülle ayrılmış, mevcut Vertex AI Google modelleri.',
-      'GOOGLE_MODELS=gemini-4-argon,gemini-3.8-flash,gemini-3.7-flash,gemini-3.6-flash,gemini-3.5-flash,gemini-3.5-flash-lite,gemini-3.1-pro-preview,gemini-3.1-pro-preview-customtools,gemini-3.1-flash-lite-preview,gemini-2.5-pro,gemini-2.5-flash,gemini-2.5-flash-lite,gemini-2.0-flash-001,gemini-2.0-flash-lite-001',
+      'GOOGLE_MODELS=gemini-4-neon,gemini-helium,gemini-4-hydrogen,gemini-4-argon,gemini-3.8-flash,gemini-3.7-flash,gemini-3.6-flash,gemini-3.5-flash,gemini-3.5-flash-lite,gemini-3.1-pro-preview,gemini-3.1-pro-preview-customtools,gemini-3.1-flash-lite-preview,gemini-2.5-pro,gemini-2.5-flash,gemini-2.5-flash-lite,gemini-2.0-flash-001,gemini-2.0-flash-lite-001',
     ],
     [
       'GOOGLE_TITLE_MODEL',
@@ -1470,7 +1533,7 @@ Bkz: [OpenAI Setup](/docs/configuration/pre_configured_ai/openai)
       'OPENAI_MODELS',
       'string',
       'Kullanılabilir modelleri virgülle ayrılmış şekilde, boşluk bırakmadan özelleştirin. İlk model varsayılan olacaktır. Dahili ayarları kullanmak için yorum satırı olarak bırakın.',
-      '# OPENAI_MODELS=gpt-6-astra,gpt-6.1-sol,gpt-6-sol,gpt-6-luna,gpt-5.6,gpt-5.6-terra,gpt-5.6-luna,gpt-5.5,gpt-5.5-pro,chat-latest,gpt-5.4,gpt-5.4-pro,gpt-5.4-mini,gpt-5.4-nano,gpt-5.3-codex,gpt-5.2,gpt-5,gpt-5-codex,gpt-5-mini,gpt-5-nano,o3-pro,o3,o4-mini,gpt-4.1,gpt-4.1-mini,gpt-4.1-nano,o3-mini,o1-pro,o1,gpt-4o,gpt-4o-mini',
+      '# OPENAI_MODELS=gpt-6-astra,gpt-6.2-sol,gpt-6.1-sol,gpt-6-sol,gpt-6-luna,gpt-5.6,gpt-5.6-terra,gpt-5.6-luna,gpt-5.5,gpt-5.5-pro,chat-latest,gpt-5.4,gpt-5.4-pro,gpt-5.4-mini,gpt-5.4-nano,gpt-5.3-codex,gpt-5.2,gpt-5,gpt-5-codex,gpt-5-mini,gpt-5-nano,o3-pro,o3,o4-mini,gpt-4.1,gpt-4.1-mini,gpt-4.1-nano,o3-mini,o1-pro,o1,gpt-4o,gpt-4o-mini',
     ],
     ['DEBUG_OPENAI', 'boolean', 'OpenAI endpoint için hata ayıklama modunu etkinleştirin.', 'DEBUG_OPENAI=false'],
     [
@@ -1500,7 +1563,7 @@ Bkz: [OpenAI Setup](/docs/configuration/pre_configured_ai/openai)
     [
       'OPENAI_REVERSE_PROXY',
       'string',
-      'KULLANIMDAN KALDIRILDI: OpenAI için ters vekil sunucu (reverse proxy) ayarları.',
+      'DEPRECATED: OpenAI için ters vekil (reverse proxy) ayarları. Her kullanıcının kendi adresini ve anahtarını girmesi için user_provided olarak ayarlayın.',
       '# OPENAI_REVERSE_PROXY=',
     ],
     [
@@ -1514,6 +1577,24 @@ Bkz: [OpenAI Setup](/docs/configuration/pre_configured_ai/openai)
 
 - `OPENAI_TITLE_MODEL` artık kullanımdan kaldırılmıştır ve gelecek sürümlerde kaldırılacaktır. Bunun yerine `librechat.yaml` yapılandırmasında [`titleModel` Uç Nokta Ayarını](/docs/configuration/librechat_yaml/object_structure/shared_endpoint_settings#titlemodel) kullanın.
 - `OPENAI_REVERSE_PROXY` artık kullanımdan kaldırılmıştır ve gelecek sürümlerde kaldırılacaktır. Bunun yerine bir [özel uç nokta](/docs/quick_start/custom_endpoints) kullanın.
+- `OPENAI_REVERSE_PROXY=user_provided` ile her kullanıcı, `OPENAI_API_KEY` gerçek bir anahtar içerse bile bir adres ve bir anahtar girer. Bkz. [Kullanıcı tarafından sağlanan adres](/docs/configuration/pre_configured_ai/openai#user-provided-address).
+
+#### OpenAI Görsel Araçları [#openai-image-tools]
+
+OpenAI Image Tools, Agents için görseller oluşturup düzenler ve kendi `IMAGE_GEN_OAI_*` değişkenlerine sahiptir. Bkz: [OpenAI Image Tools](/docs/configuration/tools/openai_image_gen)
+
+<OptionTable
+  options={[
+    [
+      'IMAGE_GEN_OAI_BASEURL',
+      'string',
+      'Görüntü API\'sinin özel temel URL\'si; burada ayarlanan uyumlu bir sunucu, görüntüleri base64 olarak veya LibreChat\'in indirdiği bir URL olarak döndürebilir.',
+      '# IMAGE_GEN_OAI_BASEURL=https://...',
+    ],
+  ]}
+/>
+
+Görüntüleri sunucunun nerede barındırması gerektiğini [döndürülen URL'ler için kurallar](/docs/configuration/tools/openai_image_gen#servers-that-return-a-url) belirtir.
 
 ### Assistants [#assistants]
 
@@ -1577,7 +1658,7 @@ Bu değişkenler, `librechat.yaml` olmadan tek bir Azure OpenAI dağıtımını 
     [
       'AZURE_OPENAI_BASEURL',
       'string',
-      'Azure OpenAI endpoint için özel temel URL.',
+      'Azure OpenAI endpoint için özel temel URL. Her kullanıcının bir adres ve kendi Azure kimlik bilgilerini girebilmesi için user_provided olarak ayarlayın.',
       '# AZURE_OPENAI_BASEURL=',
     ],
     [
@@ -1612,6 +1693,8 @@ Bu değişkenler, `librechat.yaml` olmadan tek bir Azure OpenAI dağıtımını 
     ],
   ]}
 />
+
+Ayarlandığında `AZURE_OPENAI_BASEURL=user_provided`, hem adres hem de anahtar kullanıcıdan alınır; `AZURE_API_KEY` gerçek bir anahtar içerse bile bu geçerlidir. `librechat.yaml` içindeki Azure grupları ise farklı şekilde işlenir. Bkz. [User-provided base URL](/docs/configuration/librechat_yaml/ai_endpoints/azure#user-provided-base-url).
 
 ### Tavily [#tavily]
 
@@ -1664,7 +1747,7 @@ Ayrıntılı talimatları burada bulabilirsiniz: **[OpenWeather](/docs/configura
     [
       'OPENWEATHER_API_KEY',
       'string',
-      'One Call API 3.0 için OpenWeather API anahtarı.',
+      'OpenWeather One Call API 3.0 için API anahtarı. Hesabın One Call API aboneliğine sahip olması gerekir ve yeni bir anahtarın çalışmaya başlaması 2 saate kadar sürebilir.',
       'OPENWEATHER_API_KEY=',
     ],
   ]}
@@ -1709,7 +1792,47 @@ Ayrıntılı talimatları burada bulabilirsiniz: **[OpenWeather](/docs/configura
 
 `FILE_UPLOAD_SSE_ENABLED=true` ayarı ile, `text/event-stream` talep eden istemciler, yükleme işlemi devam ederken bir saniyelik sinyal (heartbeat) etkinlikleri alır; bunu bir `data` veya `error` etkinliği ve ardından nihai bir `close` etkinliği takip eder. SSE talep etmeyen istemciler normal JSON yanıtını almaya devam eder. Bu, uzun süren OCR, ayrıştırma veya RAG işlemleri sırasında bir ters vekil sunucunun (reverse proxy) boşta kalan bağlantıyı kapatabileceği durumlarda kullanışlıdır.
 
-Uzak getirme kontrolleri, LibreChat bir HTTP veya HTTPS dosya URL'sini yerel, Firebase, Azure veya S3/CloudFront depolama alanına aldığında uygulanır. LibreChat hem bildirilen bir `Content-Length` değerini hem de fiilen aktarılan baytları kontrol eder, bu nedenle uzak sunucu uzunluğu belirtmediğinde veya yanlış belirttiğinde bile sınır geçerli olmaya devam eder. Bu kontroller, [`fileConfig`](/docs/configuration/librechat_yaml/object_structure/file_config) içindeki yükleme başına sınırlardan bağımsızdır.
+Uzak getirme denetimleri, LibreChat bir HTTP veya HTTPS dosya URL'sini yerel, Firebase, Azure veya S3/CloudFront depolama alanına aldığında uygulanır. Bu denetimler, boyut sınırı en fazla 50 MiB olan [URL olarak döndürülen bir görseli indirme](/docs/configuration/tools/openai_image_gen#servers-that-return-a-url) işlemi sırasında OpenAI Image Tools için de geçerlidir. LibreChat, hem bildirilen `Content-Length` değerini hem de fiilen akışla alınan baytları kontrol eder; bu nedenle uzak sunucu uzunluğu belirtmediğinde veya yanlış belirttiğinde de sınır geçerli kalır. Bu denetimler, [`fileConfig`](/docs/configuration/librechat_yaml/object_structure/file_config) içindeki yükleme başına sınırlardan bağımsızdır.
+
+## Oluşturulan Görsel İmzalama [#generated-image-signing]
+
+LibreChat, `fileConfig.imageGeneration.contentCredentials.enabled` değeri `librechat.yaml` dosyasında `true` olarak ayarlandığında, oluşturulan görselleri C2PA Content Credentials ile imzalamak için bu iki PEM dosyasını kullanır. Dosyaların neleri içermesi gerektiği için bkz. [Content Credentials](/docs/configuration/librechat_yaml/object_structure/file_config#content-credentials).
+
+<OptionTable
+  options={[
+    [
+      'IMAGE_SIGNING_KEY_PATH',
+      'string',
+      'Şifrelenmemiş PEM özel anahtarının yolu.',
+      '# IMAGE_SIGNING_KEY_PATH=/path/to/image-signing.key',
+    ],
+    [
+      'IMAGE_SIGNING_CERT_PATH',
+      'string',
+      'PEM sertifika dosyasının yolu: önce anahtarla eşleşen sertifika, ardından varsa ara sertifikalar.',
+      '# IMAGE_SIGNING_CERT_PATH=/path/to/image-signing.pem',
+    ],
+  ]}
+/>
+
+LibreChat işlemi her iki dosyayı da okuyabilmelidir. Docker Compose kullanırken, bu dosyaları barındıran klasörü `api` servisine bağlayın ve her iki değişkeni de konteyner içindeki yollara ayarlayın:
+
+```yaml filename="docker-compose.override.yml"
+services:
+  api:
+    volumes:
+      - type: bind
+        source: /path/to/image-signing
+        target: /app/image-signing
+        read_only: true
+```
+
+```bash filename=".env"
+IMAGE_SIGNING_KEY_PATH=/app/image-signing/image-signing.key
+IMAGE_SIGNING_CERT_PATH=/app/image-signing/image-signing.pem
+```
+
+Hizmet `api`, `.env` dosyasında tanımlanan `UID` ve `GID` ile çalışır; bu nedenle bu kullanıcının dosyalara okuma erişimine sahip olması gerekir. Tek tek dosyaları değil, klasörü bağlamak, konteynerin yenilenen ve eski dosyaların yerini alan bir çifti görmesini sağlar.
 
 ## Code Interpreter [#code-interpreter]
 
@@ -2051,6 +2174,19 @@ LibreChat'in Meilisearch ile bir veritabanı indeksleme senkronizasyonu yapmaya 
   ]}
 />
 
+`MEILI_TASK_WAIT_TIMEOUT_MS` değerini, büyük içe aktarmalar sırasında veya yavaş bir Meilisearch örneğinde indeksleme zaman aşımına uğruyorsa artırın. Bekleme süresi dolarsa LibreChat belgeyi senkronizasyon için beklemede bırakır. Yinelenen görevleri önlemek amacıyla yazma işlemini yeniden göndermez. HTTP istek zaman aşımı 10 saniyede kalır.
+
+<OptionTable
+  options={[
+    [
+      'MEILI_TASK_WAIT_TIMEOUT_MS',
+      'integer',
+      'LibreChat\'in kuyruğa alınmış bir Meilisearch dizinleme görevini sorguladığı maksimum süre (milisaniye cinsinden). Varsayılan: 60000.',
+      'MEILI_TASK_WAIT_TIMEOUT_MS=60000',
+    ],
+  ]}
+/>
+
 ## RAG API [#rag-api]
 
 Belge indeksleme ve bağlama duyarlı yanıtlar için Retrieval-Augmented Generation (RAG) yapılandırmasını gerçekleştirin. Bkz: **[RAG API Configuration](/docs/configuration/rag_api)**
@@ -2240,7 +2376,7 @@ Bağlı alt devamlılıklar, ayrık Subagent üst devamlılıkları ve Event Act
 
 Bellek içi üretim deposu, süreç canlı kaldığı sürece süreç yerel Event Actor ayrık tamamlamayı destekler. Redis üretim akışları, dayanıklı yeniden başlatma kurtarma ve kopya devri ekler. Karma sürümlü bir dağıtımdan önce [Generation Protocol Compatibility](/docs/configuration/redis#generation-protocol-compatibility) bölümüne bakın.
 
-Normal bağlı dinleyici yolu için `AGENT_TRIGGERS_SELF_URL` değerini ayarlanmamış bırakın. Bunu yalnızca dahili olay kabulünün, bir TLS ön kapısı gibi başka bir HTTP kaynağından geçmesi gerektiğinde ayarlayın. Değer, gömülü kimlik bilgileri içermeyen bir HTTP veya HTTPS URL'si olmalıdır.
+`AGENT_TRIGGERS_SELF_URL` değişkenini, normal bağlı dinleyici yolu için ayarlamadan bırakın. Dahili olay kabulünün başka bir HTTP kaynağından geçmesi gerektiğinde, örneğin bir TLS ön kapısı (front door) kullanıldığında veya [harici Discord çalışanlarını](/docs/features/agent_channels/discord/setup#run-external-discord-workers) farklı bir sunucuda ya da `PORT=0` ile başlatılmış bir API'ye karşı çalıştırdığınızda bu değişkeni ayarlayın. Değer, gömülü kimlik bilgileri içermeyen bir HTTP veya HTTPS URL'si olmalıdır.
 
 LibreChat, kimlik doğrulaması yapılmış bir Agent Events API'si sunar; kimlik doğrulaması yapılmamış bir webhook sunmaz. API anahtarı kimliği, Remote Agents izinleri, hedef erişimi, idempotency ve ayrılmış Agent Event hız sınırı, gelen istekleri korur. MongoDB destekli sıralama şeritleri, aktör posta kutuları, makbuzlar, kiralamalar, yeniden denemeler ve ölü harfler, birden fazla replikada çalışan worker'ları destekler. Davranış ve örnekler için bkz. [Agent Event Delivery](/docs/features/agents_api#agent-events) ve [Agents API - Agent Events](/docs/features/agents_api#agent-events).
 
@@ -2260,13 +2396,13 @@ Bu bölüm şunlar için yapılandırmayı içerir:
     [
       'ENABLE_INSIGHTS',
       'boolean',
-      'Etkinleştirir MongoDB destekli Insights panosunu. Varsayılan: false.',
+      'Yönetici olmayan yetkili kullanıcılara MongoDB destekli Insights panosunu açar (yeniden başlatma gerektirir). Yöneticiler, librechat.yaml dosyasında interface.insights false olarak ayarlanmadığı sürece varsayılan olarak zaten erişime sahiptir. Varsayılan: false.',
       'ENABLE_INSIGHTS=false',
     ],
   ]}
 />
 
-Etkinleştirildiğinde, yöneticiler ve `read:insights` yetkisine sahip hesaplar her Agent'ı inceleyebilir; diğer kullanıcılar ise yalnızca kendilerine **View insights** izni verilen Agent'ları görebilir. Sorgular kiracıya (tenant) özel olarak kapsamlandırılır ve kalıcı etkinlik metriklerini ile son konuşma meta verilerini gösterir. Metrik tanımları ve erişim ayrıntıları için [Yönetici Öngörüleri](/docs/features/insights) sayfasına bakın.
+Yöneticiler (`ADMIN` rolü), [`interface.insights`](/docs/configuration/librechat_yaml/object_structure/interface#insights) ayarı aracılığıyla `ENABLE_INSIGHTS=false` olsa bile varsayılan olarak Insights erişimine sahiptir. `ENABLE_INSIGHTS=true` ayarlamak, Insights'ı yönetici olmayan kullanıcılara da açar: `read:insights` yetkisine sahip hesaplar **Tüm etkinlik** ve kiracıdaki tüm agent'ları inceleyebilir, diğer kullanıcılar ise yalnızca kendilerine **Görünümü insights** yetkisi verilen agent'ları inceleyebilir. `ENABLE_INSIGHTS=true` olduğunda, `interface.insights` değeri `false` olsa bile yöneticiler erişimini korur. Insights'ı yöneticiler dahil herkes için kapatmak amacıyla `librechat.yaml` dosyasında `interface.insights: false` (veya `interface.insights.enabled: false`) ayarlayın ve `ENABLE_INSIGHTS=false` değerini koruyun. Sorgular kiracıya özgüdür ve kalıcı etkinlik metriklerini ile son konuşma meta verilerini gösterir. Metrik tanımları ve erişim ayrıntıları için [Yönetici Insights](/docs/features/insights) sayfasına bakın.
 
 ### Denetim Günlüğü [#audit-log]
 
@@ -3100,7 +3236,7 @@ bkz: **[Kimlik Doğrulama Sistemi](/docs/configuration/authentication)**
     [
       'ALLOW_PASSWORD_RESET',
       'boolean',
-      'Kullanıcıların şifrelerini kendilerinin sıfırlayabilme özelliğini etkinleştirin veya devre dışı bırakın',
+      'Kullanıcıların şifrelerini kendileri sıfırlamasına izin verilip verilmeyeceğini etkinleştirin veya devre dışı bırakın. Yalnızca yerel hesaplar için geçerlidir.',
       'ALLOW_PASSWORD_RESET=false',
     ],
     [
@@ -3142,6 +3278,8 @@ bkz: **[Kimlik Doğrulama Sistemi](/docs/configuration/authentication)**
   ]}
 />
 
+Şifre sıfırlama, yerel bir şifresi olan hesaplar içindir. Bkz. [Yalnızca yerel hesaplar](/docs/configuration/authentication#local-accounts-only).
+
 `ALLOW_EMAIL_CHANGE` için [E-posta Adresi Değişikliği](/docs/configuration/authentication/email#email-address-change) bölümüne ve `ENFORCE_TWO_FACTOR_AUTHENTICATION` için [Zorunlu İki Faktörlü Kimlik Doğrulama](/docs/configuration/authentication#required-two-factor-authentication) bölümüne bakın.
 
 > **Hızlı İpucu:** Kayıt devre dışı bırakılmış olsa bile, `npm run create-user` komutunu kullanarak kullanıcıları doğrudan veritabanına ekleyebilirsiniz.
@@ -3163,6 +3301,12 @@ bkz: **[Kimlik Doğrulama Sistemi](/docs/configuration/authentication)**
       'integer (milliseconds)',
       'Yenileme belirteci (refresh token) sona erme süresi.',
       'REFRESH_TOKEN_EXPIRY=(1000 * 60 * 60 * 24) * 7',
+    ],
+    [
+      'REFRESH_TOKEN_GRACE_MS',
+      'integer (milliseconds)',
+      'Sekmeler tek bir yenileme (refresh) token\'ını paylaşır; bu nedenle bir sekme, başka bir sekmenin yenilemesinin az önce değiştirdiği token ile yenileme yapabilir. Bu süre boyunca, yenileme işlemi oturumu yeniden döndürmeden yine de bir erişim (access) token\'ı verir. SESSION_EXPIRY gibi aritmetik ifadeleri kabul eder. 0 ise bunu hemen reddeder.',
+      'REFRESH_TOKEN_GRACE_MS=60000',
     ],
     [
       'SESSION_COOKIE_SECURE',
@@ -3501,7 +3645,7 @@ Daha fazla bilgi için:
     [
       'OPENID_AUTO_REDIRECT',
       'boolean',
-      'OpenID sağlayıcısına otomatik olarak yönlendirilip yönlendirilmeyeceği.',
+      'OpenID sağlayıcısına giriş sayfasında otomatik olarak yönlendirilip yönlendirilmeyeceği. Varsayılan: false. Yayımlanmış politika bağlantıları (interface.privacyPolicy.externalUrl veya interface.termsOfService.externalUrl) ya da interface.termsOfService.modalAcceptance yapılandırıldığında, giriş sayfası yönlendirmeden önce bu bağlantılarla (ve modalAcceptance true ise satır içi modalContent ile birlikte) bir politika inceleme iletişim kutusu açar; Devam Et, OpenID ile oturum açmayı başlatır ve Kabul etmiyorum, otomatik yönlendirmeyi iptal eder ve ziyaretçiyi oturum açmamış durumda tutar. /login?redirect=false adresini ziyaret etmek de otomatik yönlendirmeyi atlar.',
       'OPENID_AUTO_REDIRECT=true',
     ],
     [
@@ -3701,13 +3845,13 @@ LibreChat, SharePoint Online ve OneDrive for Business ile doğrudan entegrasyonu
     [
       'SHAREPOINT_PICKER_SHAREPOINT_SCOPE',
       'string',
-      'Dosya seçici için SharePoint\'e özgü OAuth kapsamı. SharePoint dosya seçici arayüzü açılırken kimlik doğrulaması için kullanılır.',
+      'Dosya seçici için salt okunur SharePoint kapsamı, SHAREPOINT_BASE_URL kaynağında: AllSites.Read, MyFiles.Read veya ikisi birden. .default kapsamı reddedilir ve verilen belirteç başka hiçbir SharePoint temsilci izni taşımamalıdır.',
       'SHAREPOINT_PICKER_SHAREPOINT_SCOPE=https://yourtenant.sharepoint.com/AllSites.Read',
     ],
     [
       'SHAREPOINT_PICKER_GRAPH_SCOPE',
       'string',
-      'Dosya indirmeleri için Microsoft Graph API kapsamı. Seçimden sonra SharePoint\'ten dosya indirmek için kullanılır.',
+      'Sunucunun seçili dosyaları indirmek için kullandığı Microsoft Graph kapsamı: Files.Read, Files.Read.All veya Sites.Read.All. Graph token\'ı sunucuda kalır.',
       'SHAREPOINT_PICKER_GRAPH_SCOPE=Files.Read.All',
     ],
   ]}
@@ -3840,6 +3984,12 @@ Aynı anda yalnızca bir kimlik doğrulama yöntemi aktif olabilir.
       'boolean',
       '<Optional>: "true" ise, tüm SAML Yanıtını imzalar. Aksi takdirde, yalnızca Assertion imzalanır (varsayılan).',
       'SAML_USE_AUTHN_RESPONSE_SIGNED=',
+    ],
+    [
+      'SAML_DISABLE_REQUESTED_AUTHN_CONTEXT',
+      'boolean',
+      '<İsteğe bağlı>: "true" olarak ayarlanırsa oturum açma isteği herhangi bir kimlik doğrulama bağlamı taşımaz ve oturum açma yöntemini kimlik sağlayıcısı belirler. Microsoft Entra ID\'nin MFA veya FIDO2 oturum açmalarını AADSTS75011 hatasıyla reddettiği durumlarda kullanın. "false" olarak ayarlanırsa veya hiç ayarlanmazsa (varsayılan) korumalı bir aktarım üzerinden parola ile oturum açma istenir. Hem normal hem de yönetici SAML oturum açmaları için geçerlidir.',
+      '# SAML_DISABLE_REQUESTED_AUTHN_CONTEXT=',
     ],
   ]}
 />
@@ -4109,7 +4259,7 @@ Bkz: **[Azure Blob Storage CDN Yapılandırması](/docs/configuration/cdn/azure)
     [
       'AZURE_STORAGE_PUBLIC_ACCESS',
       'boolean',
-      'Yüklenen blob\'ları herkese açık olarak okunabilir yap. Varsayılan: true; blob\'ları özel tutmak için false olarak ayarlayın.',
+      'Blob erişimine, bir container oluşturulurken herkese açık erişime izin ver (varsayılan olarak true). Özel depolama için bunu false olarak ayarlayın ve mevcut bir container\'ın Azure\'da özel olduğundan emin olun.',
       'AZURE_STORAGE_PUBLIC_ACCESS=false',
     ],
     [
@@ -4171,6 +4321,18 @@ Statik dosyalar için [Cache-Control](https://developer.mozilla.org/en-US/docs/W
 
 > **Markdown örneği:** `CUSTOM_FOOTER=[Link 1](http://example1.com) | [Link 2](http://example2.com)`
 
+#### Logo ve Simge [#logo-and-icon]
+
+[`interface.logo`](/docs/configuration/librechat_yaml/object_structure/interface#logo) in `librechat.yaml` için yedek değerler. Her değişken yalnızca ilgili yaml alanı ayarlanmamışsa kullanılır. Değer bir http(s) URL'si veya uygulama tarafından sunulan bir yol olmalıdır; bunun dışındaki değerler bir uyarıyla yok sayılır ve paketle gelen logo olduğu gibi kalır.
+
+<OptionTable
+  options={[
+    ['APP_LOGO_URL', 'string', 'Giriş yapma, kayıt olma, OAuth ve kanal bağlantı sayfalarında ile genişletilmiş kenar çubuğu üst bilgisinde gösterilen logo. interface.logo.url ile aynıdır.', '# APP_LOGO_URL=https://example.com/logo.svg'],
+    ['APP_LOGO_DARK_URL', 'string', 'Karanlık modda APP_LOGO_URL yerine gösterilen logo. interface.logo.darkUrl ile aynı.', '# APP_LOGO_DARK_URL=https://example.com/logo-dark.svg'],
+    ['APP_ICON_URL', 'string', 'Tarayıcı sekmesi ve ana ekran simgesi, sunucu başlatıldığında bir kez okunur. interface.logo.iconUrl ile aynıdır.', '# APP_ICON_URL=https://example.com/icon.png'],
+  ]}
+/>
+
 #### Tema Renkleri [#theme-colors]
 
 <OptionTable
@@ -4221,14 +4383,14 @@ Google Tag Manager yalnızca kullanıcı analiz çerezi onay banner'ını kabul 
 
 #### Sohbet İçe Aktarma [#conversation-import]
 
-Bellek sorunlarını önlemek için sohbet dosyası içe aktarma sınırlarını yapılandırın.
+Yükleme sınırını burada ayarlayın. Tek tek JSON dosyaları, sıkıştırılmamış ZIP girişleri ve arka plan görevleri için sınırları [conversationImports](/docs/configuration/librechat_yaml/object_structure/conversation_imports) bölümünde yapılandırın. Ayarlardaki içe aktarma ve [betikler için içe aktarma adresleri](/docs/features/import_convos#import-from-a-script) bu sınırları izler.
 
 <OptionTable
   options={[
     [
       'CONVERSATION_IMPORT_MAX_FILE_SIZE_BYTES',
       'number',
-      'Sohbet içe aktarımları için bayt cinsinden maksimum dosya boyutu. Varsayılan: 0 (sınır uygulanmaz). Örnek: 262144000 (250 MiB).',
+      'JSON veya ZIP konuşma dışa aktarımı için bayt cinsinden maksimum yükleme boyutu. Sunucu varsayılan olarak 262144000 (250 MiB) kullanır.',
       '# CONVERSATION_IMPORT_MAX_FILE_SIZE_BYTES=262144000',
     ],
   ]}
@@ -4556,8 +4718,8 @@ Ayrıntılı yapılandırma ve örnekler için bkz: **[Redis Configuration Guide
     [
       'REDIS_RETRY_MAX_ATTEMPTS',
       'number',
-      'Yeniden bağlanma denemelerinin maksimum sayısı. Sınırsız deneme için 0 olarak ayarlayın. Varsayılan: 10.',
-      '# REDIS_RETRY_MAX_ATTEMPTS=10',
+      'Maksimum yeniden bağlanma denemesi sayısı. Varsayılan: 0 (sınırsız). Bu sayıdan sonra yeniden bağlanmayı durdurmak için pozitif bir değer belirleyin.',
+      '# REDIS_RETRY_MAX_ATTEMPTS=0',
     ],
     [
       'REDIS_RETRY_MAX_DELAY',

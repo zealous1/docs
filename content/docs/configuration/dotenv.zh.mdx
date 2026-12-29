@@ -1,7 +1,8 @@
 ---
 title: 环境变量
+seoTitle: 'LibreChat .env 文件:环境变量参考'
 icon: Variable
-description: 配置应用程序环境的综合指南，使用 `.env` 文件。本文档是您了解和自定义环境变量的一站式资源，这些变量将决定您的应用程序在不同环境下的行为。
+description: '参考 LibreChat .env 文件:服务器与端口、数据库、凭据、AI 提供商密钥、登录、日志、文件上传及其他变量。'
 ---
 
 欢迎阅读使用 `.env` 文件配置应用程序环境的综合指南。本文档是您了解和自定义环境变量的一站式资源，这些变量将决定您的应用程序在不同环境下的行为方式。
@@ -80,15 +81,27 @@ description: 配置应用程序环境的综合指南，使用 `.env` 文件。�
 
 ### Trust proxy [#trust-proxy]
 
-使用距离 Express 应用程序最多 n 跳的地址。
-req.socket.remoteAddress 是第一跳，其余地址从右到左在 X-Forwarded-For 标头中查找。
-值为 0 表示第一个不受信任的地址将是 req.socket.remoteAddress，即没有反向代理。
-`TRUST_PROXY` 环境变量的默认值设置为 `1`。
+<Callout type="warning" title="破坏性变更:默认值现在为 0">
+  早期版本默认将 `TRUST_PROXY` 设置为 `1`。如果部署在反向代理之后并依赖该默认值,那么每个请求看到的都是代理的地址,因此基于 IP 的速率限制和封禁会同时作用于所有用户。请先锁定对 API 端口的直接访问,然后再显式设置代理跳数。
+</Callout>
 
-有关此内容的更多信息，请参阅 [Express.js - trust proxy](https://expressjs.com/en/guide/behind-proxies.html)。
+`TRUST_PROXY` 表示位于 LibreChat 前端、LibreChat 可信任用于获取客户端地址的反向代理数量。默认值为 `0`:LibreChat 使用套接字对端的地址,并忽略 `X-Forwarded-For` 及相关的转发请求头。仅当 LibreChat 运行在指定数量的可信代理之后时,才应设置为正整数跳数。非整数的任何值(包括空白值)均视为 `0`。
+
+当你设置跳数（hop count）时，应限制对 API 端口的直接访问，确保每个请求都经过代理，并让代理替换客户端提供的转发头，而不是追加到其后。否则，客户端就可以自行选择速率限制、封禁和日志所使用的地址。
+
+内置的 Nginx 部署方案(`deploy-compose.yml`)设置了 `TRUST_PROXY=1`,将 API 端口保持为私有,并让 Nginx 替换转发标头。默认的 `docker-compose.yml` 则直接对外发布 API 端口并设置 `TRUST_PROXY=0`;如果你在其前面部署了自己的反向代理,请先关闭直接暴露的端口,然后通过 Compose 覆盖文件调高该值。
+
+请参阅 [Express.js - trust proxy](https://expressjs.com/en/guide/behind-proxies.html) 了解跳数(hop count)的计算方式。
 
 <OptionTable
-  options={[['TRUST_PROXY', 'number', '指定跳数。', 'TRUST_PROXY=1']]}
+  options={[
+    [
+      'TRUST_PROXY',
+      'number',
+      '受信できる逆向きプロキシのホップ数。デフォルト: 0(転送ヘッダーは無視されます)。',
+      'TRUST_PROXY=0',
+    ],
+  ]}
 />
 
 ### 受信任的租户标头 (Trusted Tenant Header) [#trusted-tenant-header]
@@ -129,6 +142,12 @@ LibreChat 使用 `CREDS_KEY` 和 `CREDS_IV` 来加密存储在数据库中的受
       'string',
       '用于安全存储凭据的 16 字节 IV（32 个十六进制字符）。',
       'CREDS_IV=',
+    ],
+    [
+      'CREDS_KEY_PREVIOUS',
+      'string',
+      '在轮换 `CREDS_KEY` 期间设置的旧 `CREDS_KEY`(64 位十六进制字符)。使用它加密存储的 Discord 凭据和排队中的 Discord 交互仍可读取,新值使用 `CREDS_KEY`。其他凭据没有旧密钥的读取器。参见[升级与轮换密钥](/docs/features/agent_channels/discord/setup#upgrade-and-rotate-keys)。',
+      '# CREDS_KEY_PREVIOUS=',
     ],
     [
       'LIBRECHAT_TEMP_CREDENTIALS_PATH',
@@ -275,8 +294,14 @@ LibreChat 默认会发送基准的 HSTS、framing、content-type、opener、reso
     [
       'MONGO_MAX_IDLE_TIME_MS',
       'number',
-      '连接在池中保持空闲状态直至被移除并关闭的最长毫秒数。',
+      '连接在连接池中可保持空闲的最大毫秒数,超过后将被移除并关闭。未设置时默认为 60000(1 分钟),以避免负载均衡器、NAT 网关和防火墙悄无声息地丢弃空闲连接。设置为 0 可禁用该功能。若 MONGO_URI 中已包含 maxIdleTimeMS,则保留该值。',
       '# MONGO_MAX_IDLE_TIME_MS=',
+    ],
+    [
+      'MONGO_HEARTBEAT_FREQUENCY_MS',
+      'number',
+      '以毫秒为单位,驱动程序多久向每个服务器发送一次 ping,以检测拓扑变化(例如副本集选举)。未设置时使用 MongoDB 驱动程序的默认值(10000)。',
+      '# MONGO_HEARTBEAT_FREQUENCY_MS=',
     ],
     [
       'MONGO_WAIT_QUEUE_TIMEOUT_MS',
@@ -328,7 +353,7 @@ DocumentDB 4.0 可以在降低部分唯一索引（partial-unique-index）强制
     [
       'DOMAIN_CLIENT',
       'string',
-      '指定客户端域名。',
+      'LibreChat 客户端的公共 URL,包括任何路径前缀。',
       'DOMAIN_CLIENT=http://localhost:3080',
     ],
     [
@@ -358,9 +383,7 @@ DocumentDB 4.0 可以在降低部分唯一索引（partial-unique-index）强制
   ]}
 />
 
-当将 LibreChat 部署到自定义域名时，请将 `http://localhost:3080` 替换为您部署后的 URL。
-
-- 例如 `https://librechat.example.com`。
+在将 LibreChat 部署到自定义域名时,请将 `http://localhost:3080` 替换为您的公共 URL,例如 `https://librechat.example.com`。如果您[将 LibreChat 部署在子路径下](/docs/remote/nginx#hosting-librechat-under-a-subpath),请在 `DOMAIN_CLIENT` 中包含该子路径,例如 `DOMAIN_CLIENT=https://example.com/chat`。
 
 ### 防止公共搜索引擎索引 [#prevent-public-search-engines-indexing]
 
@@ -690,7 +713,7 @@ LibreChat 具有内置的中央日志记录功能，更多信息请参阅 [Loggi
   ]}
 />
 
-在没有完整 `LANGFUSE_PUBLIC_KEY` 和 `LANGFUSE_SECRET_KEY` 环境变量凭据的单租户部署中，授权管理员可以在 **Settings → Langfuse** 下配置一个加密连接。完整的环境变量凭据具有优先权，并会隐藏该设置。当启用扇出（fanout）和租户导出功能时，扇出部署将使用相同的设置进行租户连接。
+在单租户部署中,如果未完整设置 `LANGFUSE_PUBLIC_KEY` 和 `LANGFUSE_SECRET_KEY` 环境变量凭据,具有授权权限的管理员可以在 **设置 → 集成 → Langfuse** 下配置一个加密连接。完整的环境变量凭据优先级更高,并会隐藏该设置项。当启用扇出(fanout)和租户导出时,扇出部署会使用同一设置来配置租户连接。
 
 `LANGFUSE_BASE_URL` 是规范名称。`LANGFUSE_HOST` 和 `LANGFUSE_BASEURL` 仍作为兼容性别名保留，仅在缺少规范设置时按此顺序进行查询。
 
@@ -727,7 +750,7 @@ LibreChat 可以为通用 API、HTTP、MongoDB、Mongoose、Redis 和出站请�
     [
       'OTEL_SERVICE_VERSION',
       'string',
-      '上报给 OpenTelemetry 的服务版本。未设置时默认为包版本。',
+      'Reported to OpenTelemetry 的服务版本。未设置时依次回退到 BUILD_COMMIT,然后是 npm_package_version。',
       '# OTEL_SERVICE_VERSION=',
     ],
     [
@@ -1064,6 +1087,42 @@ LibreChat 可以在启动时从直接子目录中加载实验性的 Agent Plugin
   ]}
 />
 
+MCP 服务器及其 OAuth 请求对这些变量遵循各自的规则，包括何时应用 `NO_PROXY`。请参阅 [位于出站代理之后的 MCP 服务器](/docs/configuration/librechat_yaml/object_structure/mcp_settings#mcp-servers-behind-an-outbound-proxy)。
+
+LibreChat 会对 OpenID 以及其他远程 HTTPS 头像下载使用 `PROXY`,除非主机与 `NO_PROXY` 匹配。通过代理的下载会在 10 秒后超时。
+
+当 LibreChat 在本地解析头像主机名时,会阻止私有 IP 地址,并要求代理连接到已验证的 IP 地址。如果本地 DNS 解析失败,LibreChat 会将主机名发送给代理,因此代理必须自行解析该主机名并过滤目标地址。
+
+#### 代理 URL [#proxy-urls]
+
+`PROXY`、`HTTP_PROXY` 和 `HTTPS_PROXY` 接受一个 URL，例如 `http://proxy.example.com:3128` 或 `socks5://proxy-user:proxy-password@proxy.example.com:1080`。
+
+- **协议:** `http://`、`https://`、`socks://` 和 `socks5://`。
+- **登录:** 将其放在 URL 中。对用户名和密码中的特殊字符进行 URL 编码(`@` 写作 `%40`,`:` 写作 `%3A`,`#` 写作 `%23`,`/` 写作 `%2F`),字面量 `%` 写作 `%25`。
+- **IPv6:** 请使用方括号书写 IPv6 代理地址,例如 `socks5://[::1]:1080`。
+
+模型提供商和[MCP 服务器](/docs/configuration/librechat_yaml/object_structure/mcp_settings#mcp-servers-behind-an-outbound-proxy)同样读取 SOCKS URL,其请求超时设置在通过 SOCKS 代理时同样生效。
+
+<Callout type="warning" title="更新:SOCKS 代理登录中的 %">
+  SOCKS 代理的用户名和密码现在会进行 URL 解码。如果 `PROXY`、`HTTP_PROXY`、`HTTPS_PROXY` 或 MCP 服务器的 `proxy` 中的用户名或密码包含后跟两个十六进制数字的字面量 `%`,请将该 `%` 写为 `%25`。
+</Callout>
+
+有些请求无法使用 SOCKS 代理,必须使用 HTTP 或 HTTPS 代理。通过 SOCKS 代理时这些请求会失败,并且不会回退到直连。
+
+- Amazon Bedrock
+- 从提供商获取的模型列表，以及 OpenRouter 推理强度（reasoning effort）查询
+- OpenID 签名密钥,用于 [`OPENID_REUSE_TOKENS`](/docs/configuration/authentication/OAuth2-OIDC/token-reuse) 以及 [Agents API](/docs/features/agents_api) 的 OIDC 令牌
+- 自定义端点地址保存在 `librechat.yaml` 之外的位置,例如管理面板中。
+- 语音转文本与文本转语音
+- Mistral OCR
+- 使用 OpenAI 图像工具和 Flux 进行图像编辑
+- [以 URL 形式返回的图片](/docs/configuration/tools/openai_image_gen#servers-that-return-a-url) 指向 OpenAI 图像工具的返回结果，除非该 URL 与 `IMAGE_GEN_OAI_BASEURL` 位于同一源（origin）。
+- Actions
+- 网络搜索
+- HTTPS 头像下载
+
+Actions 和网页搜索不读取 `PROXY`,因此请通过 `HTTP_PROXY` 和 `HTTPS_PROXY` 为其设置代理。其他功能会优先读取 `PROXY`:如果您使用了其中任何一项,请将其设置为 HTTP 或 HTTPS 代理;或者将主机地址添加到 `NO_PROXY` 中,以便直接连接。
+
 ### 已知 endpoint - `librechat.yaml` [#known-endpoints---librechatyaml]
 
 - 另请参阅：[自定义 Endpoints 与配置](/docs/configuration/librechat_yaml)
@@ -1339,7 +1398,12 @@ Bedrock 上的 Claude Fable/Mythos 类模型仅支持推理配置文件（infere
       '用于 Vertex AI 的 Google Cloud 项目 ID。依次检查 VERTEX_PROJECT_ID 之后,再依次回退到 GCLOUD_PROJECT 和 GOOGLE_PROJECT_ID。',
       '# GOOGLE_CLOUD_PROJECT=your-project-id',
     ],
-    ['GOOGLE_REVERSE_PROXY', 'string', 'Google 反向代理 URL。', 'GOOGLE_REVERSE_PROXY='],
+    [
+      'GOOGLE_REVERSE_PROXY',
+      'string',
+      '当省略 librechat.yaml 中的 endpoints.google.baseURL 或其值为空时,使用的 Google 反向代理 URL。',
+      'GOOGLE_REVERSE_PROXY=',
+    ],
     [
       'GOOGLE_AUTH_HEADER',
       'boolean',
@@ -1350,13 +1414,13 @@ Bedrock 上的 Claude Fable/Mythos 类模型仅支持推理配置文件（infere
       'GOOGLE_MODELS',
       'string',
       '可用的 Gemini API Google 模型，以逗号分隔。',
-      'GOOGLE_MODELS=gemini-4-argon,gemini-3.8-flash,gemini-3.7-flash,gemini-3.6-flash,gemini-3.5-flash,gemini-3.5-flash-lite,gemini-3.1-pro-preview,gemini-3.1-pro-preview-customtools,gemini-3.1-flash-lite-preview,gemini-2.5-pro,gemini-2.5-flash,gemini-2.5-flash-lite,gemini-2.0-flash,gemini-2.0-flash-lite',
+      'GOOGLE_MODELS=gemini-4-neon,gemini-helium,gemini-4-hydrogen,gemini-4-argon,gemini-3.8-flash,gemini-3.7-flash,gemini-3.6-flash,gemini-3.5-flash,gemini-3.5-flash-lite,gemini-3.1-pro-preview,gemini-3.1-pro-preview-customtools,gemini-3.1-flash-lite-preview,gemini-2.5-pro,gemini-2.5-flash,gemini-2.5-flash-lite,gemini-2.0-flash,gemini-2.0-flash-lite',
     ],
     [
       'GOOGLE_MODELS',
       'string',
       '可用的 Vertex AI Google 模型，以逗号分隔。',
-      'GOOGLE_MODELS=gemini-4-argon,gemini-3.8-flash,gemini-3.7-flash,gemini-3.6-flash,gemini-3.5-flash,gemini-3.5-flash-lite,gemini-3.1-pro-preview,gemini-3.1-pro-preview-customtools,gemini-3.1-flash-lite-preview,gemini-2.5-pro,gemini-2.5-flash,gemini-2.5-flash-lite,gemini-2.0-flash-001,gemini-2.0-flash-lite-001',
+      'GOOGLE_MODELS=gemini-4-neon,gemini-helium,gemini-4-hydrogen,gemini-4-argon,gemini-3.8-flash,gemini-3.7-flash,gemini-3.6-flash,gemini-3.5-flash,gemini-3.5-flash-lite,gemini-3.1-pro-preview,gemini-3.1-pro-preview-customtools,gemini-3.1-flash-lite-preview,gemini-2.5-pro,gemini-2.5-flash,gemini-2.5-flash-lite,gemini-2.0-flash-001,gemini-2.0-flash-lite-001',
     ],
     [
       'GOOGLE_TITLE_MODEL',
@@ -1466,7 +1530,7 @@ Gemini Image Generation 是一个适用于 Agents 的工具，同时支持 Gemin
       'OPENAI_MODELS',
       'string',
       '自定义可用模型，以逗号分隔，不要包含空格。第一个模型将作为默认模型。保持注释状态以使用内部设置。',
-      '# OPENAI_MODELS=gpt-6-astra,gpt-6.1-sol,gpt-6-sol,gpt-6-luna,gpt-5.6,gpt-5.6-terra,gpt-5.6-luna,gpt-5.5,gpt-5.5-pro,chat-latest,gpt-5.4,gpt-5.4-pro,gpt-5.4-mini,gpt-5.4-nano,gpt-5.3-codex,gpt-5.2,gpt-5,gpt-5-codex,gpt-5-mini,gpt-5-nano,o3-pro,o3,o4-mini,gpt-4.1,gpt-4.1-mini,gpt-4.1-nano,o3-mini,o1-pro,o1,gpt-4o,gpt-4o-mini',
+      '# OPENAI_MODELS=gpt-6-astra,gpt-6.2-sol,gpt-6.1-sol,gpt-6-sol,gpt-6-luna,gpt-5.6,gpt-5.6-terra,gpt-5.6-luna,gpt-5.5,gpt-5.5-pro,chat-latest,gpt-5.4,gpt-5.4-pro,gpt-5.4-mini,gpt-5.4-nano,gpt-5.3-codex,gpt-5.2,gpt-5,gpt-5-codex,gpt-5-mini,gpt-5-nano,o3-pro,o3,o4-mini,gpt-4.1,gpt-4.1-mini,gpt-4.1-nano,o3-mini,o1-pro,o1,gpt-4o,gpt-4o-mini',
     ],
     ['DEBUG_OPENAI', 'boolean', '启用 OpenAI endpoint 的调试模式。', 'DEBUG_OPENAI=false'],
     [
@@ -1496,7 +1560,7 @@ Gemini Image Generation 是一个适用于 Agents 的工具，同时支持 Gemin
     [
       'OPENAI_REVERSE_PROXY',
       'string',
-      '已弃用：OpenAI 的反向代理设置。',
+      '已弃用:OpenAI 的反向代理设置。设置为 user_provided 后,每位用户可输入自己的地址和密钥。',
       '# OPENAI_REVERSE_PROXY=',
     ],
     [
@@ -1510,6 +1574,24 @@ Gemini Image Generation 是一个适用于 Agents 的工具，同时支持 Gemin
 
 - `OPENAI_TITLE_MODEL` 现已弃用，并将在未来版本中移除。请改用 `librechat.yaml` 配置文件中的 [`titleModel` 端点设置](/docs/configuration/librechat_yaml/object_structure/shared_endpoint_settings#titlemodel)。
 - `OPENAI_REVERSE_PROXY` 现已弃用，并将在未来版本中移除。请改用[自定义 endpoint](/docs/quick_start/custom_endpoints)。
+- 当设置 `OPENAI_REVERSE_PROXY=user_provided` 时,即使 `OPENAI_API_KEY` 中已配置了有效密钥,每位用户仍需自行输入地址和密钥。参见 [用户自定义地址](/docs/configuration/pre_configured_ai/openai#user-provided-address)。
+
+#### OpenAI 图像工具 [#openai-image-tools]
+
+OpenAI Image Tools 可为 Agents 生成和编辑图像,并拥有各自的 `IMAGE_GEN_OAI_*` 变量。请参阅:[OpenAI Image Tools](/docs/configuration/tools/openai_image_gen)
+
+<OptionTable
+  options={[
+    [
+      'IMAGE_GEN_OAI_BASEURL',
+      'string',
+      '自定义图像 API 的基础 URL;此处设置的兼容服务器可以返回 base64 格式的图像,或返回由 LibreChat 下载的 URL。',
+      '# IMAGE_GEN_OAI_BASEURL=https://...',
+    ],
+  ]}
+/>
+
+根据[返回 URL 的规则](/docs/configuration/tools/openai_image_gen#servers-that-return-a-url),服务器必须在指定位置托管其图片。
 
 ### Assistants [#assistants]
 
@@ -1573,7 +1655,7 @@ Gemini Image Generation 是一个适用于 Agents 的工具，同时支持 Gemin
     [
       'AZURE_OPENAI_BASEURL',
       'string',
-      '为 Azure OpenAI endpoint 设置自定义基础 URL。',
+      '为 Azure OpenAI endpoint 设置自定义 base URL。设置为 user_provided 可让每位用户输入其地址及各自的 Azure 凭据。',
       '# AZURE_OPENAI_BASEURL=',
     ],
     [
@@ -1608,6 +1690,8 @@ Gemini Image Generation 是一个适用于 Agents 的工具，同时支持 Gemin
     ],
   ]}
 />
+
+当 `AZURE_OPENAI_BASEURL=user_provided` 时,地址和密钥都由用户提供,即使 `AZURE_API_KEY` 中保存的是有效密钥也是如此。`librechat.yaml` 中的 Azure 分组处理方式有所不同。参见[用户提供的基础 URL](/docs/configuration/librechat_yaml/ai_endpoints/azure#user-provided-base-url)。
 
 ### Tavily [#tavily]
 
@@ -1660,7 +1744,7 @@ Gemini Image Generation 是一个适用于 Agents 的工具，同时支持 Gemin
     [
       'OPENWEATHER_API_KEY',
       'string',
-      '用于 One Call API 3.0 的 OpenWeather API 密钥。',
+      'OpenWeather 的 One Call API 3.0 API 密钥。该账户需要订阅 One Call API,新密钥最长可能需要 2 小时才能生效。',
       'OPENWEATHER_API_KEY=',
     ],
   ]}
@@ -1705,7 +1789,47 @@ Gemini Image Generation 是一个适用于 Agents 的工具，同时支持 Gemin
 
 当 `FILE_UPLOAD_SSE_ENABLED=true` 时，请求 `text/event-stream` 的客户端会在上传处理过程中接收到一秒一次的心跳事件，随后是 `data` 或 `error` 事件以及最终的 `close` 事件。不请求 SSE 的客户端将继续接收正常的 JSON 响应。这在反向代理可能会在长时间的 OCR、解析或 RAG 工作期间关闭空闲连接时非常有用。
 
-当 LibreChat 将 HTTP 或 HTTPS 文件 URL 提取到本地、Firebase、Azure 或 S3/CloudFront 存储时，远程获取控制（remote fetch controls）即会生效。LibreChat 会同时检查声明的 `Content-Length` 和实际流式传输的字节数，因此即使远程服务器省略或错误声明了长度，该限制仍然适用。这些控制与 [`fileConfig`](/docs/configuration/librechat_yaml/object_structure/file_config) 中的单次上传限制相互独立。
+远程抓取控制适用于 LibreChat 将 HTTP 或 HTTPS 文件 URL 导入本地、Firebase、Azure 或 S3/CloudFront 存储的场景。当 OpenAI 图像工具[下载以 URL 形式返回的图像](/docs/configuration/tools/openai_image_gen#servers-that-return-a-url)时，这些控制同样适用，此时大小上限最多为 50 MiB。LibreChat 同时检查声明的 `Content-Length` 以及实际流式传输的字节数，因此即使远程服务器省略或错误声明了长度，该上限依然生效。这些控制独立于 [`fileConfig`](/docs/configuration/librechat_yaml/object_structure/file_config) 中的单次上传限制。
+
+## 生成图像签名 [#generated-image-signing]
+
+LibreChat 在 `librechat.yaml` 中将 `fileConfig.imageGeneration.contentCredentials.enabled` 设置为 `true` 时，会使用这两个 PEM 文件对生成的图像进行 C2PA 内容凭证签名。有关这些文件必须包含的内容，请参阅 [内容凭证](/docs/configuration/librechat_yaml/object_structure/file_config#content-credentials)。
+
+<OptionTable
+  options={[
+    [
+      'IMAGE_SIGNING_KEY_PATH',
+      'string',
+      '未加密 PEM 私钥的文件路径。',
+      '# IMAGE_SIGNING_KEY_PATH=/path/to/image-signing.key',
+    ],
+    [
+      'IMAGE_SIGNING_CERT_PATH',
+      'string',
+      'PEM 证书文件的路径:与私钥匹配的证书在前,其后为所有中间证书。',
+      '# IMAGE_SIGNING_CERT_PATH=/path/to/image-signing.pem',
+    ],
+  ]}
+/>
+
+LibreChat 进程必须能够读取这两个文件。使用 Docker Compose 时,请将存放这些文件的文件夹挂载到 `api` 服务中,并将两个变量设置为容器内的路径:
+
+```yaml filename="docker-compose.override.yml"
+services:
+  api:
+    volumes:
+      - type: bind
+        source: /path/to/image-signing
+        target: /app/image-signing
+        read_only: true
+```
+
+```bash filename=".env"
+IMAGE_SIGNING_KEY_PATH=/app/image-signing/image-signing.key
+IMAGE_SIGNING_CERT_PATH=/app/image-signing/image-signing.pem
+```
+
+`api` 服务以 `.env` 中设置的 `UID` 和 `GID` 运行，因此该用户需要对这些文件具有读取权限。挂载整个文件夹而不是单个文件，可以让容器看到被替换的新文件对，从而使用更新后的文件。
 
 ## Code Interpreter [#code-interpreter]
 
@@ -2047,6 +2171,19 @@ Artifacts 利用 CodeSandbox 库安全地渲染 HTML/JS 代码。默认情况下
   ]}
 />
 
+如果在大量导入期间或在响应缓慢的 Meilisearch 实例上索引超时,请增大 `MEILI_TASK_WAIT_TIMEOUT_MS`。如果等待超时,LibreChat 会将该文档保留为待同步状态,并跳过重新提交写入操作,以避免产生重复任务。HTTP 请求超时时间保持为 10 秒。
+
+<OptionTable
+  options={[
+    [
+      'MEILI_TASK_WAIT_TIMEOUT_MS',
+      'integer',
+      'LibreChat 轮询排队中的 Meilisearch 索引任务的最长时间（毫秒）。默认值：60000。',
+      'MEILI_TASK_WAIT_TIMEOUT_MS=60000',
+    ],
+  ]}
+/>
+
 ## RAG API [#rag-api]
 
 配置检索增强生成 (RAG) 以进行文档索引和上下文感知响应。请参阅：**[RAG API Configuration](/docs/configuration/rag_api)**
@@ -2236,7 +2373,7 @@ Scheduled Chats（定时对话）属于实验性功能，在配置 [`interface.s
 
 内存中生成存储支持在进程存活期间进行进程本地的 Event Actor 分离式完成。Redis 生成流增加了持久化重启恢复和副本切换功能。在进行混合版本部署之前，请参阅 [Generation Protocol Compatibility](/docs/configuration/redis#generation-protocol-compatibility)。
 
-对于正常的绑定监听器路径，请保持 `AGENT_TRIGGERS_SELF_URL` 未设置。仅当内部事件准入必须经过另一个 HTTP 源（例如 TLS 前端）时才进行设置。该值必须是不包含嵌入式凭据的 HTTP 或 HTTPS URL。
+除非内部事件准入需要经过另一个 HTTP 源(例如 TLS 前端入口),或者在不同主机上运行[外部 Discord 工作进程](/docs/features/agent_channels/discord/setup#run-external-discord-workers),或针对以 `PORT=0` 启动的 API 运行时,否则请保持 `AGENT_TRIGGERS_SELF_URL` 未设置,以使用常规的绑定监听器路径。设置该值时,必须为不包含内嵌凭据的 HTTP 或 HTTPS URL。
 
 LibreChat 提供的是经过身份验证的 Agent Events API,而不是未经身份验证的 webhook。API 密钥身份、Remote Agents 权限、目标访问控制、幂等性以及专用的 Agent Event 速率限制共同保护入口。基于 MongoDB 的有序通道、Actor 邮箱、回执、租约、重试和死信队列,为跨副本的工作进程提供支持。行为说明和示例请参阅 [Agent Event Delivery](/docs/features/agents_api#agent-events) 与 [Agents API - Agent Events](/docs/features/agents_api#agent-events)。
 
@@ -2256,13 +2393,13 @@ LibreChat 提供的是经过身份验证的 Agent Events API,而不是未经身�
     [
       'ENABLE_INSIGHTS',
       'boolean',
-      '启用基于 MongoDB 的 Insights 仪表板。默认值:false。',
+      '向非管理员的授权用户开放基于 MongoDB 的 Insights 仪表板(需要重启)。管理员默认已有访问权限,除非 librechat.yaml 中的 interface.insights 设置为 false。默认值:false。',
       'ENABLE_INSIGHTS=false',
     ],
   ]}
 />
 
-当启用后,拥有 `read:insights` 权限的管理员和账户可以查看每一个 Agent,其他用户则只能查看被授予 **View insights** 权限的 Agent。查询按租户范围限定,并展示已持久化的活动指标和近期对话元数据。有关指标定义和访问详情,请参阅 [Admin Insights](/docs/features/insights)。
+管理员（`ADMIN` 角色）默认可通过 [`interface.insights`](/docs/configuration/librechat_yaml/object_structure/interface#insights) 访问 Insights，即使 `ENABLE_INSIGHTS=false` 也是如此。设置 `ENABLE_INSIGHTS=true` 会向非管理员开放 Insights：拥有 `read:insights` 能力的账户可以查看 **All activity** 以及租户内的所有智能体，其他用户则只能查看被授予 **View insights** 权限的智能体。当 `ENABLE_INSIGHTS=true` 时，即使 `interface.insights` 为 `false`，管理员仍保留访问权限。若要对包括管理员在内的所有人关闭 Insights，请在 `librechat.yaml` 中设置 `interface.insights: false`（或 `interface.insights.enabled: false`），并保持 `ENABLE_INSIGHTS=false`。查询以租户为范围，并展示已持久化的活动指标和近期对话元数据。有关指标定义和访问权限的详细信息，请参阅 [Admin Insights](/docs/features/insights)。
 
 ### 审计日志 [#audit-log]
 
@@ -3096,7 +3233,7 @@ LibreChat 对请求电子邮件和提交该邮件中的令牌（token）分别�
     [
       'ALLOW_PASSWORD_RESET',
       'boolean',
-      '启用或禁用用户自行重置密码的功能',
+      '允许或禁止用户自行重置密码。仅适用于本地账户。',
       'ALLOW_PASSWORD_RESET=false',
     ],
     [
@@ -3138,6 +3275,8 @@ LibreChat 对请求电子邮件和提交该邮件中的令牌（token）分别�
   ]}
 />
 
+密码重置仅适用于拥有本地密码的账户。请参阅[仅限本地账户](/docs/configuration/authentication#local-accounts-only)。
+
 请参阅 [Email Address Change](/docs/configuration/authentication/email#email-address-change) 以了解 `ALLOW_EMAIL_CHANGE`，并参阅 [Required Two-Factor Authentication](/docs/configuration/authentication#required-two-factor-authentication) 以了解 `ENFORCE_TWO_FACTOR_AUTHENTICATION`。
 
 > **快速提示：** 即使禁用了注册功能，也可以使用 `npm run create-user` 直接将用户添加到数据库。
@@ -3159,6 +3298,12 @@ LibreChat 对请求电子邮件和提交该邮件中的令牌（token）分别�
       'integer (milliseconds)',
       '刷新令牌过期时间。',
       'REFRESH_TOKEN_EXPIRY=(1000 * 60 * 60 * 24) * 7',
+    ],
+    [
+      'REFRESH_TOKEN_GRACE_MS',
+      'integer (milliseconds)',
+      '标签页共享同一个刷新令牌,因此某个标签页可能会使用另一个标签页刚刚替换掉的令牌进行刷新。在此期间,该刷新仍可获取访问令牌,而无需再次轮换会话。接受类似 SESSION_EXPIRY 的算术表达式。为 0 时则会立即拒绝。',
+      'REFRESH_TOKEN_GRACE_MS=60000',
     ],
     [
       'SESSION_COOKIE_SECURE',
@@ -3497,7 +3642,7 @@ LibreChat 对请求电子邮件和提交该邮件中的令牌（token）分别�
     [
       'OPENID_AUTO_REDIRECT',
       'boolean',
-      '是否自动重定向到 OpenID 提供商。',
+      '是否在登录页面自动重定向到 OpenID 提供方。默认值:false。当配置了已发布的政策链接(interface.privacyPolicy.externalUrl 或 interface.termsOfService.externalUrl)或 interface.termsOfService.modalAcceptance 时,登录页面会在重定向之前打开政策审阅对话框,其中包含这些链接(当 modalAcceptance 为 true 时还会显示内联的 modalContent);点击"继续"将开始 OpenID 登录,点击"我不接受"则取消自动重定向,访客保持未登录状态。访问 /login?redirect=false 同样会跳过自动重定向。',
       'OPENID_AUTO_REDIRECT=true',
     ],
     [
@@ -3697,13 +3842,13 @@ LibreChat 支持与 SharePoint Online 和 OneDrive for Business 的直接集成�
     [
       'SHAREPOINT_PICKER_SHAREPOINT_SCOPE',
       'string',
-      '用于文件选择器的 SharePoint 特定 OAuth 范围。用于在打开 SharePoint 文件选择器界面时进行身份验证。',
+      '仅限只读的 SharePoint 范围用于文件选择器,作用于 SHAREPOINT_BASE_URL 来源:AllSites.Read、MyFiles.Read 或两者同时使用。.default 范围会被拒绝,且签发的令牌不得包含其他任何 SharePoint 委托权限。',
       'SHAREPOINT_PICKER_SHAREPOINT_SCOPE=https://yourtenant.sharepoint.com/AllSites.Read',
     ],
     [
       'SHAREPOINT_PICKER_GRAPH_SCOPE',
       'string',
-      '用于文件下载的 Microsoft Graph API 范围。用于在选择后从 SharePoint 下载文件。',
+      'Microsoft Graph 服务器用于下载所选文件的权限范围:Files.Read、Files.Read.All 或 Sites.Read.All。Graph 令牌仅保留在服务器端。',
       'SHAREPOINT_PICKER_GRAPH_SCOPE=Files.Read.All',
     ],
   ]}
@@ -3836,6 +3981,12 @@ LibreChat 支持与 SharePoint Online 和 OneDrive for Business 的直接集成�
       'boolean',
       '<Optional>：如果设为 "true"，则对整个 SAML Response 进行签名。否则，仅对 Assertion 进行签名（默认）。',
       'SAML_USE_AUTHN_RESPONSE_SIGNED=',
+    ],
+    [
+      'SAML_DISABLE_REQUESTED_AUTHN_CONTEXT',
+      'boolean',
+      '<Optional>: 若设置为 "true"，登录请求将不携带任何身份验证上下文，由身份提供方选择登录方式。当 Microsoft Entra ID 因 AADSTS75011 拒绝 MFA 或 FIDO2 登录时，可使用此设置。若设置为 "false" 或未设置（默认值），则请求通过受保护的传输通道进行密码登录。适用于普通用户和管理员的 SAML 登录。',
+      '# SAML_DISABLE_REQUESTED_AUTHN_CONTEXT=',
     ],
   ]}
 />
@@ -4105,7 +4256,7 @@ LibreChat 支持与 SharePoint Online 和 OneDrive for Business 的直接集成�
     [
       'AZURE_STORAGE_PUBLIC_ACCESS',
       'boolean',
-      '将上传的 blob 设置为公开可读。默认值:true;设置为 false 可使 blob 保持私有。',
+      '在创建容器时允许公共 Blob 访问(默认为 true)。若需使用私有存储,请将此项设置为 false,并确保 Azure 中已有的容器为私有状态。',
       'AZURE_STORAGE_PUBLIC_ACCESS=false',
     ],
     [
@@ -4167,6 +4318,18 @@ LibreChat 支持与 SharePoint Online 和 OneDrive for Business 的直接集成�
 
 > **Markdown 示例：** `CUSTOM_FOOTER=[Link 1](http://example1.com) | [Link 2](http://example2.com)`
 
+#### 标志和图标 [#logo-and-icon]
+
+为 `librechat.yaml` 中 [`interface.logo`](/docs/configuration/librechat_yaml/object_structure/interface#logo) 的备用配置。仅当对应的 yaml 字段未设置时，才会使用各个变量。值必须是 http(s) URL 或应用提供服务的路径；其他任何值都会被忽略并发出警告，此时将保留内置的 logo。
+
+<OptionTable
+  options={[
+    ['APP_LOGO_URL', 'string', '显示在登录、注册、OAuth 和渠道链接页面以及展开侧边栏标题中的 Logo。与 interface.logo.url 相同。', '# APP_LOGO_URL=https://example.com/logo.svg'],
+    ['APP_LOGO_DARK_URL', 'string', '深色模式下显示的 Logo,替代 APP_LOGO_URL。与 interface.logo.darkUrl 相同。', '# APP_LOGO_DARK_URL=https://example.com/logo-dark.svg'],
+    ['APP_ICON_URL', 'string', '浏览器标签页和主屏幕图标,在服务器启动时读取一次。与 interface.logo.iconUrl 相同。', '# APP_ICON_URL=https://example.com/icon.png'],
+  ]}
+/>
+
 #### 主题颜色 [#theme-colors]
 
 <OptionTable
@@ -4217,14 +4380,14 @@ Google Tag Manager 仅在用户接受分析同意横幅后加载,用户之后可
 
 #### 会话导入 [#conversation-import]
 
-配置对话文件导入的限制，以防止内存问题。
+在此设置上传限制。在 [conversationImports](/docs/configuration/librechat_yaml/object_structure/conversation_imports) 中可以为单个 JSON 文件、未压缩的 ZIP 条目以及后台任务配置限制。设置中的导入功能以及[脚本导入地址](/docs/features/import_convos#import-from-a-script)均遵循这些限制。
 
 <OptionTable
   options={[
     [
       'CONVERSATION_IMPORT_MAX_FILE_SIZE_BYTES',
       'number',
-      '对话导入的最大文件大小（以字节为单位）。默认值：0（不强制限制）。示例：262144000（250 MiB）。',
+      'JSON 或 ZIP 对话导出文件的最大上传大小（以字节为单位）。服务器默认值为 262144000（250 MiB）。',
       '# CONVERSATION_IMPORT_MAX_FILE_SIZE_BYTES=262144000',
     ],
   ]}
@@ -4552,8 +4715,8 @@ Redis 为 LibreChat 提供了显著的性能提升，并实现了水平扩展能
     [
       'REDIS_RETRY_MAX_ATTEMPTS',
       'number',
-      '最大重连尝试次数。设置为 0 表示无限次尝试。默认值:10。',
-      '# REDIS_RETRY_MAX_ATTEMPTS=10',
+      '最大重连尝试次数。默认值:0(无限制)。设置为正整数后,达到该次数即停止重连。',
+      '# REDIS_RETRY_MAX_ATTEMPTS=0',
     ],
     [
       'REDIS_RETRY_MAX_DELAY',

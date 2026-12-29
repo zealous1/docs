@@ -1,11 +1,11 @@
 ---
 title: Omgevingsvariabelen
+seoTitle: 'LibreChat .env-bestand: referentie van omgevingsvariabelen'
 icon: Variable
 description: >-
-  Uitgebreide handleiding voor het configureren van de omgeving van uw
-  applicatie met het `.env` bestand. Dit document is uw centrale bron voor het
-  begrijpen en aanpassen van de omgevingsvariabelen die het gedrag van uw
-  applicatie in verschillende contexten bepalen.
+  Naslaggids voor het LibreChat .env-bestand: server en poort, database,
+  inloggegevens, AI-providersleutels, aanmelding, logging, bestandsuploads en
+  andere variabelen.
 ---
 
 Welkom bij de uitgebreide handleiding voor het configureren van de omgeving van je applicatie met het `.env` bestand. Dit document is je centrale bron voor het begrijpen en aanpassen van de omgevingsvariabelen die het gedrag van je applicatie in verschillende contexten zullen bepalen.
@@ -84,15 +84,27 @@ Waarden moeten niet-negatieve veilige gehele getallen zijn; ongeldige waarden wo
 
 ### Trust proxy [#trust-proxy]
 
-Gebruik het adres dat zich op maximaal n hops afstand van de Express-applicatie bevindt.
-req.socket.remoteAddress is de eerste hop, en de rest wordt gezocht in de X-Forwarded-For header van rechts naar links.
-Een waarde van 0 betekent dat het eerste niet-vertrouwde adres req.socket.remoteAddress zou zijn, oftewel er is geen reverse proxy.
-De standaardwaarde van de `TRUST_PROXY` omgevingsvariabele is ingesteld op `1`.
+<Callout type="warning" title="Belangrijke wijziging: de standaardwaarde is nu 0">
+  Eerdere releases gebruikten standaard `1` voor `TRUST_PROXY`. Een deployment achter een reverse proxy die op die standaardwaarde vertrouwde, ziet nu het adres van de proxy bij elk verzoek, waardoor per-IP-rate limits en blokkades voor alle gebruikers tegelijk gelden. Stel het aantal hops expliciet in nadat je directe toegang tot de API-poort hebt afgesloten.
+</Callout>
 
-Raadpleeg [Express.js - trust proxy](https://expressjs.com/en/guide/behind-proxies.html) voor meer informatie hierover.
+`TRUST_PROXY` is het aantal reverse proxies vóór LibreChat dat LibreChat mag vertrouwen voor het clientadres. De standaardwaarde is `0`: LibreChat gebruikt het adres van de socketpeer en negeert `X-Forwarded-For` en verwante doorgestuurde headers. Stel alleen een positief aantal hops in wanneer LibreChat achter zoveel vertrouwde proxies draait. Elke waarde die geen geheel getal is, inclusief een lege waarde, wordt als `0` behandeld.
+
+Wanneer je een hop-count instelt, beperk dan directe toegang tot de API-poort zodat elk verzoek via de proxy loopt, en laat de proxy door de client meegestuurde forwarding-headers vervangen in plaats van eraan toe te voegen. Anders kan een client zelf het adres kiezen dat door rate limits, bans en logs wordt gebruikt.
+
+De meegeleverde Nginx-implementatie (`deploy-compose.yml`) stelt `TRUST_PROXY=1` in, houdt de API-poort privé en laat Nginx de doorgestuurde headers vervangen. De standaard `docker-compose.yml` maakt de API-poort rechtstreeks beschikbaar en stelt `TRUST_PROXY=0` in; als je je eigen reverse proxy voor de service plaatst, sluit dan eerst de directe poort en verhoog daarna de waarde met een Compose-override.
+
+Raadpleeg [Express.js - trust proxy](https://expressjs.com/en/guide/behind-proxies.html) voor de manier waarop hop-aantallen worden geëvalueerd.
 
 <OptionTable
-  options={[['TRUST_PROXY', 'number', 'Specificeert het aantal hops.', 'TRUST_PROXY=1']]}
+  options={[
+    [
+      'TRUST_PROXY',
+      'number',
+      'Aantal vertrouwde reverse proxy-hops. Standaard: 0 (doorgestuurde headers worden genegeerd).',
+      'TRUST_PROXY=0',
+    ],
+  ]}
 />
 
 ### Trusted Tenant Header [#trusted-tenant-header]
@@ -133,6 +145,12 @@ LibreChat gebruikt `CREDS_KEY` en `CREDS_IV` om ondersteunde inloggegevens die i
       'string',
       '16-byte IV (32 hexadecimale tekens) voor het veilig opslaan van inloggegevens.',
       'CREDS_IV=',
+    ],
+    [
+      'CREDS_KEY_PREVIOUS',
+      'string',
+      'De vorige `CREDS_KEY` (64 hexadecimale tekens), alleen ingesteld tijdens het roteren van `CREDS_KEY`. Opgeslagen Discord-referenties en wachtrijen met Discord-interacties die ermee zijn versleuteld, blijven leesbaar, en nieuwe waarden gebruiken `CREDS_KEY`. Voor andere referenties is er geen lezer voor de vorige sleutel. Zie [Upgrade and rotate keys](/docs/features/agent_channels/discord/setup#upgrade-and-rotate-keys).',
+      '# CREDS_KEY_PREVIOUS=',
     ],
     [
       'LIBRECHAT_TEMP_CREDENTIALS_PATH',
@@ -279,8 +297,14 @@ Als je een online database gebruikt, is het URI-formaat `mongodb+srv://<username
     [
       'MONGO_MAX_IDLE_TIME_MS',
       'number',
-      'Het maximale aantal milliseconden dat een verbinding inactief in de pool kan blijven voordat deze wordt verwijderd en gesloten.',
+      'Het maximale aantal milliseconden dat een verbinding inactief in de pool kan blijven voordat deze wordt verwijderd en gesloten. Standaard 60000 (1 minuut) wanneer niet ingesteld, zodat load balancers, NAT-gateways en firewalls inactieve verbindingen niet stilzwijgend verbreken. Stel in op 0 om dit uit te schakelen. Een maxIdleTimeMS die al in MONGO_URI staat, blijft behouden.',
       '# MONGO_MAX_IDLE_TIME_MS=',
+    ],
+    [
+      'MONGO_HEARTBEAT_FREQUENCY_MS',
+      'number',
+      'Hoe vaak, in milliseconden, de driver elke server pingt om topologiewijzigingen te detecteren, zoals een verkiezing van een replicaset. Gebruikt de standaardwaarde van het MongoDB-stuurprogramma (10000) wanneer niet ingesteld.',
+      '# MONGO_HEARTBEAT_FREQUENCY_MS=',
     ],
     [
       'MONGO_WAIT_QUEUE_TIMEOUT_MS',
@@ -332,7 +356,7 @@ Om LibreChat te configureren voor lokaal gebruik of implementatie op een aangepa
     [
       'DOMAIN_CLIENT',
       'string',
-      'Specificeert het client-side domein.',
+      'Publieke URL van de LibreChat-client, inclusief eventuele padvoorvoegsels.',
       'DOMAIN_CLIENT=http://localhost:3080',
     ],
     [
@@ -362,9 +386,7 @@ Om LibreChat te configureren voor lokaal gebruik of implementatie op een aangepa
   ]}
 />
 
-Wanneer je LibreChat implementeert op een aangepast domein, vervang dan `http://localhost:3080` door je geïmplementeerde URL
-
-- bijv. `https://librechat.example.com`.
+Bij het implementeren van LibreChat op een eigen domein vervang je `http://localhost:3080` door je publieke URL, bijvoorbeeld `https://librechat.example.com`. Als je [LibreChat onder een subpad hostt](/docs/remote/nginx#hosting-librechat-under-a-subpath), neem je dit subpad op in `DOMAIN_CLIENT`, bijvoorbeeld `DOMAIN_CLIENT=https://example.com/chat`.
 
 ### Voorkom dat openbare zoekmachines indexeren [#prevent-public-search-engines-indexing]
 
@@ -694,7 +716,7 @@ Gebruik de standaard Langfuse-variabelen voor één centraal observability-proje
   ]}
 />
 
-In een single-tenant implementatie zonder volledige `LANGFUSE_PUBLIC_KEY` en `LANGFUSE_SECRET_KEY` omgevingsreferenties, kan een geautoriseerde beheerder één versleutelde verbinding configureren onder **Settings → Langfuse**. Volledige omgevingsreferenties krijgen voorrang en verbergen die instelling. Fanout-implementaties gebruiken dezelfde instelling voor de tenant-verbinding wanneer fanout en tenant-export zijn ingeschakeld.
+In een single-tenant implementatie zonder volledige `LANGFUSE_PUBLIC_KEY`- en `LANGFUSE_SECRET_KEY`-omgevingsvariabelen kan een bevoegde beheerder één versleutelde verbinding configureren onder **Instellingen → Integraties → Langfuse**. Volledige omgevingsvariabelen hebben voorrang en verbergen deze instelling. Fanout-implementaties gebruiken dezelfde instelling voor de tenantverbinding wanneer fanout- en tenant-export zijn ingeschakeld.
 
 `LANGFUSE_BASE_URL` is canoniek. `LANGFUSE_HOST` en `LANGFUSE_BASEURL` blijven compatibiliteitsaliassen en worden alleen in die volgorde geraadpleegd wanneer de canonieke instelling ontbreekt.
 
@@ -731,7 +753,7 @@ LibreChat kan backend OpenTelemetry-traces genereren voor algemene API-, HTTP-, 
     [
       'OTEL_SERVICE_VERSION',
       'string',
-      'Serviceversie gerapporteerd aan OpenTelemetry. Standaard ingesteld op de pakketversie indien niet ingesteld.',
+      'Serviceversie die wordt gerapporteerd aan OpenTelemetry. Valt terug op BUILD_COMMIT en vervolgens op npm_package_version wanneer deze niet is ingesteld.',
       '# OTEL_SERVICE_VERSION=',
     ],
     [
@@ -1067,6 +1089,42 @@ Verwijder het commentaarteken voor `ENDPOINTS` om de beschikbare endpoints in Li
   ]}
 />
 
+MCP-servers en hun OAuth-verzoeken volgen hun eigen regels voor deze variabelen, ook wanneer `NO_PROXY` van toepassing is. Zie [MCP-servers achter een uitgaande proxy](/docs/configuration/librechat_yaml/object_structure/mcp_settings#mcp-servers-behind-an-outbound-proxy).
+
+LibreChat gebruikt `PROXY` voor OpenID en andere externe HTTPS-downloads van avatars, tenzij de host overeenkomt met `NO_PROXY`. Proxied downloads verlopen na 10 seconden.
+
+Wanneer LibreChat de hostnaam van de avatar lokaal oplost, blokkeert het privé-IP-adressen en vraagt het de proxy om via het gevalideerde IP-adres te tunnelen. Als de lokale DNS-resolutie mislukt, stuurt LibreChat de hostnaam naar de proxy, dus de proxy moet deze zelf oplossen en de bestemmingen filteren.
+
+#### Proxy-URL's [#proxy-urls]
+
+`PROXY`, `HTTP_PROXY` en `HTTPS_PROXY` accepteren een URL zoals `http://proxy.example.com:3128` of `socks5://proxy-user:proxy-password@proxy.example.com:1080`.
+
+- **Protocollen:** `http://`, `https://`, `socks://` en `socks5://`.
+- **Inloggen:** Plaats deze in de URL. Codeer speciale tekens in de gebruikersnaam en het wachtwoord met URL-codering (`@` als `%40`, `:` als `%3A`, `#` als `%23`, `/` als `%2F`) en schrijf een letterlijk `%`-teken als `%25`.
+- **IPv6:** Schrijf een IPv6-proxyadres tussen haakjes, zoals in `socks5://[::1]:1080`.
+
+Model providers en [MCP servers](/docs/configuration/librechat_yaml/object_structure/mcp_settings#mcp-servers-behind-an-outbound-proxy) lezen een SOCKS-URL op dezelfde manier, en hun time-outs voor verzoeken gelden ook via een SOCKS-proxy.
+
+<Callout type="warning" title="Bijwerken: een % in een SOCKS-proxy-login">
+  De gebruikersnaam en het wachtwoord van een SOCKS-proxy worden nu URL-gedecodeerd. Als een van beide, in `PROXY`, `HTTP_PROXY`, `HTTPS_PROXY` of de `proxy` van een MCP-server, een letterlijk `%`-teken gevolgd door twee hexadecimale cijfers bevat, schrijf dat `%`-teken dan als `%25`.
+</Callout>
+
+Sommige verzoeken kunnen geen SOCKS-proxy gebruiken en hebben een HTTP- of HTTPS-proxy nodig. Via SOCKS mislukken ze, zonder terugval naar een directe verbinding:
+
+- Amazon Bedrock
+- Modellijsten die worden opgehaald bij een provider, en opzoekingen van redeneerinspanning bij OpenRouter
+- OpenID-ondertekeningssleutels, gebruikt door [`OPENID_REUSE_TOKENS`](/docs/configuration/authentication/OAuth2-OIDC/token-reuse) en door OIDC-tokens voor de [Agents API](/docs/features/agents_api)
+- Aangepaste endpointadressen die buiten `librechat.yaml` zijn opgeslagen, bijvoorbeeld in het beheerpaneel
+- Spraak-naar-tekst en tekst-naar-spraak
+- Mistral OCR
+- Beeldbewerking met de OpenAI-beeldtools en Flux
+- [Afbeeldingen geretourneerd als een URL](/docs/configuration/tools/openai_image_gen#servers-that-return-a-url) naar de OpenAI-afbeeldingstools, tenzij de URL op de origin van `IMAGE_GEN_OAI_BASEURL` staat.
+- Acties
+- Webzoeken
+- HTTPS-avatardownloads
+
+Acties en webzoekopdrachten lezen `PROXY` niet, dus geef de proxy op in `HTTP_PROXY` en `HTTPS_PROXY`. De overige lezen eerst `PROXY`: als u een daarvan gebruikt, stel deze dan in op een HTTP- of HTTPS-proxy, of voeg de host toe aan `NO_PROXY` om er rechtstreeks verbinding mee te maken.
+
 ### Bekende endpoints - `librechat.yaml` [#known-endpoints---librechatyaml]
 
 - zie ook: [Custom Endpoints & Configuration](/docs/configuration/librechat_yaml)
@@ -1342,7 +1400,12 @@ Volg deze instructies om het [Google Endpoint](/docs/configuration/pre_configure
       'Google Cloud-project-ID voor Vertex AI. Wordt gecontroleerd na VERTEX_PROJECT_ID; GCLOUD_PROJECT en GOOGLE_PROJECT_ID worden in die volgorde als verdere fallbacks gebruikt.',
       '# GOOGLE_CLOUD_PROJECT=your-project-id',
     ],
-    ['GOOGLE_REVERSE_PROXY', 'string', 'Google reverse proxy URL.', 'GOOGLE_REVERSE_PROXY='],
+    [
+      'GOOGLE_REVERSE_PROXY',
+      'string',
+      'Google reverse proxy-URL die wordt gebruikt wanneer endpoints.google.baseURL in librechat.yaml is weggelaten of leeg is.',
+      'GOOGLE_REVERSE_PROXY=',
+    ],
     [
       'GOOGLE_AUTH_HEADER',
       'boolean',
@@ -1353,13 +1416,13 @@ Volg deze instructies om het [Google Endpoint](/docs/configuration/pre_configure
       'GOOGLE_MODELS',
       'string',
       'Beschikbare Gemini API Google-modellen, gescheiden door komma\'s.',
-      'GOOGLE_MODELS=gemini-4-argon,gemini-3.8-flash,gemini-3.7-flash,gemini-3.6-flash,gemini-3.5-flash,gemini-3.5-flash-lite,gemini-3.1-pro-preview,gemini-3.1-pro-preview-customtools,gemini-3.1-flash-lite-preview,gemini-2.5-pro,gemini-2.5-flash,gemini-2.5-flash-lite,gemini-2.0-flash,gemini-2.0-flash-lite',
+      'GOOGLE_MODELS=gemini-4-neon,gemini-helium,gemini-4-hydrogen,gemini-4-argon,gemini-3.8-flash,gemini-3.7-flash,gemini-3.6-flash,gemini-3.5-flash,gemini-3.5-flash-lite,gemini-3.1-pro-preview,gemini-3.1-pro-preview-customtools,gemini-3.1-flash-lite-preview,gemini-2.5-pro,gemini-2.5-flash,gemini-2.5-flash-lite,gemini-2.0-flash,gemini-2.0-flash-lite',
     ],
     [
       'GOOGLE_MODELS',
       'string',
       'Beschikbare Vertex AI Google-modellen, gescheiden door komma\'s.',
-      'GOOGLE_MODELS=gemini-4-argon,gemini-3.8-flash,gemini-3.7-flash,gemini-3.6-flash,gemini-3.5-flash,gemini-3.5-flash-lite,gemini-3.1-pro-preview,gemini-3.1-pro-preview-customtools,gemini-3.1-flash-lite-preview,gemini-2.5-pro,gemini-2.5-flash,gemini-2.5-flash-lite,gemini-2.0-flash-001,gemini-2.0-flash-lite-001',
+      'GOOGLE_MODELS=gemini-4-neon,gemini-helium,gemini-4-hydrogen,gemini-4-argon,gemini-3.8-flash,gemini-3.7-flash,gemini-3.6-flash,gemini-3.5-flash,gemini-3.5-flash-lite,gemini-3.1-pro-preview,gemini-3.1-pro-preview-customtools,gemini-3.1-flash-lite-preview,gemini-2.5-pro,gemini-2.5-flash,gemini-2.5-flash-lite,gemini-2.0-flash-001,gemini-2.0-flash-lite-001',
     ],
     [
       'GOOGLE_TITLE_MODEL',
@@ -1469,7 +1532,7 @@ Zie: [OpenAI Setup](/docs/configuration/pre_configured_ai/openai)
       'OPENAI_MODELS',
       'string',
       'Pas de beschikbare modellen aan, gescheiden door komma\'s, zonder spaties. De eerste zal de standaard zijn. Laat uitgeschakeld (met commentaar) om de interne instellingen te gebruiken.',
-      '# OPENAI_MODELS=gpt-6-astra,gpt-6.1-sol,gpt-6-sol,gpt-6-luna,gpt-5.6,gpt-5.6-terra,gpt-5.6-luna,gpt-5.5,gpt-5.5-pro,chat-latest,gpt-5.4,gpt-5.4-pro,gpt-5.4-mini,gpt-5.4-nano,gpt-5.3-codex,gpt-5.2,gpt-5,gpt-5-codex,gpt-5-mini,gpt-5-nano,o3-pro,o3,o4-mini,gpt-4.1,gpt-4.1-mini,gpt-4.1-nano,o3-mini,o1-pro,o1,gpt-4o,gpt-4o-mini',
+      '# OPENAI_MODELS=gpt-6-astra,gpt-6.2-sol,gpt-6.1-sol,gpt-6-sol,gpt-6-luna,gpt-5.6,gpt-5.6-terra,gpt-5.6-luna,gpt-5.5,gpt-5.5-pro,chat-latest,gpt-5.4,gpt-5.4-pro,gpt-5.4-mini,gpt-5.4-nano,gpt-5.3-codex,gpt-5.2,gpt-5,gpt-5-codex,gpt-5-mini,gpt-5-nano,o3-pro,o3,o4-mini,gpt-4.1,gpt-4.1-mini,gpt-4.1-nano,o3-mini,o1-pro,o1,gpt-4o,gpt-4o-mini',
     ],
     ['DEBUG_OPENAI', 'boolean', 'Schakel de debug-modus in voor de OpenAI endpoint.', 'DEBUG_OPENAI=false'],
     [
@@ -1499,7 +1562,7 @@ Zie: [OpenAI Setup](/docs/configuration/pre_configured_ai/openai)
     [
       'OPENAI_REVERSE_PROXY',
       'string',
-      'VEROUDERD: Reverse proxy-instellingen voor OpenAI.',
+      'VERALDERD: Reverse proxy-instellingen voor OpenAI. Stel in op user_provided zodat elke gebruiker een adres en hun eigen sleutel kan invoeren.',
       '# OPENAI_REVERSE_PROXY=',
     ],
     [
@@ -1513,6 +1576,24 @@ Zie: [OpenAI Setup](/docs/configuration/pre_configured_ai/openai)
 
 - `OPENAI_TITLE_MODEL` is nu verouderd en zal in toekomstige versies worden verwijderd. Gebruik in plaats daarvan de [`titleModel` Endpoint Setting](/docs/configuration/librechat_yaml/object_structure/shared_endpoint_settings#titlemodel) in de `librechat.yaml` configuratie.
 - `OPENAI_REVERSE_PROXY` is nu verouderd en zal in toekomstige versies worden verwijderd. Gebruik in plaats daarvan een [custom endpoint](/docs/quick_start/custom_endpoints).
+- Met `OPENAI_REVERSE_PROXY=user_provided` voert elke gebruiker een adres en een sleutel in, ook wanneer `OPENAI_API_KEY` een echte sleutel bevat. Zie [User-provided address](/docs/configuration/pre_configured_ai/openai#user-provided-address).
+
+#### OpenAI-afbeeldingstools [#openai-image-tools]
+
+OpenAI Image Tools genereren en bewerken afbeeldingen voor Agents, en hebben hun eigen `IMAGE_GEN_OAI_*`-variabelen. Zie: [OpenAI Image Tools](/docs/configuration/tools/openai_image_gen)
+
+<OptionTable
+  options={[
+    [
+      'IMAGE_GEN_OAI_BASEURL',
+      'string',
+      'Aangepaste basis-URL van de image API; een compatibele server die hier is ingesteld, kan afbeeldingen teruggeven als base64 of als URL die LibreChat downloadt.',
+      '# IMAGE_GEN_OAI_BASEURL=https://...',
+    ],
+  ]}
+/>
+
+De [regels voor teruggestuurde URL's](/docs/configuration/tools/openai_image_gen#servers-that-return-a-url) beschrijven waar de server zijn afbeeldingen moet hosten.
 
 ### Assistants [#assistants]
 
@@ -1576,7 +1657,7 @@ Deze variabelen configureren één enkele Azure OpenAI-implementatie zonder `lib
     [
       'AZURE_OPENAI_BASEURL',
       'string',
-      'Aangepaste basis-URL voor het Azure OpenAI-endpoint.',
+      'Aangepaste basis-URL voor het Azure OpenAI-endpoint. Stel in op user_provided zodat elke gebruiker een adres en zijn of haar eigen Azure-inloggegevens kan invoeren.',
       '# AZURE_OPENAI_BASEURL=',
     ],
     [
@@ -1611,6 +1692,8 @@ Deze variabelen configureren één enkele Azure OpenAI-implementatie zonder `lib
     ],
   ]}
 />
+
+Met `AZURE_OPENAI_BASEURL=user_provided` komen het adres en de sleutel allebei van de gebruiker, ook wanneer `AZURE_API_KEY` een echte sleutel bevat. Azure-groepen in `librechat.yaml` worden anders afgehandeld. Zie [User-provided base URL](/docs/configuration/librechat_yaml/ai_endpoints/azure#user-provided-base-url).
 
 ### Tavily [#tavily]
 
@@ -1663,7 +1746,7 @@ Zie gedetailleerde instructies hier: **[OpenWeather](/docs/configuration/tools/o
     [
       'OPENWEATHER_API_KEY',
       'string',
-      'OpenWeather API-sleutel voor de One Call API 3.0.',
+      'OpenWeather API-sleutel voor de One Call API 3.0. Het account heeft het One Call API-abonnement nodig, en een nieuwe sleutel kan tot 2 uur duren voordat deze werkt.',
       'OPENWEATHER_API_KEY=',
     ],
   ]}
@@ -1708,7 +1791,47 @@ Zie gedetailleerde instructies hier: **[OpenWeather](/docs/configuration/tools/o
 
 Met `FILE_UPLOAD_SSE_ENABLED=true` ontvangen clients die `text/event-stream` aanvragen heartbeat-events van één seconde terwijl de uploadverwerking nog bezig is, gevolgd door een `data`- of `error`-event en een afsluitend `close`-event. Clients die geen SSE aanvragen, blijven de normale JSON-respons ontvangen. Dit is nuttig wanneer een reverse proxy anders een inactieve verbinding zou sluiten tijdens langdurige OCR-, parsing- of RAG-taken.
 
-De remote fetch controls zijn van toepassing wanneer LibreChat een HTTP- of HTTPS-bestands-URL opneemt in lokale, Firebase-, Azure- of S3/CloudFront-opslag. LibreChat controleert zowel een gedeclareerde `Content-Length` als de daadwerkelijk gestreamde bytes, dus de limiet is nog steeds van toepassing wanneer de externe server de lengte weglaat of onjuist opgeeft. Deze controles staan los van de limieten per upload in [`fileConfig`](/docs/configuration/librechat_yaml/object_structure/file_config).
+De externe ophaalcontroles zijn van toepassing wanneer LibreChat een HTTP- of HTTPS-bestands-URL opneemt in lokale opslag, Firebase, Azure of S3/CloudFront-opslag. Ze gelden ook wanneer de OpenAI Image Tools [een afbeelding downloaden die als URL wordt teruggegeven](/docs/configuration/tools/openai_image_gen#servers-that-return-a-url), waarbij de groottelimiet maximaal 50 MiB bedraagt. LibreChat controleert zowel een opgegeven `Content-Length` als de daadwerkelijk gestreamde bytes, zodat de limiet ook geldt wanneer de externe server de lengte weglaat of onjuist opgeeft. Deze controles staan los van de limieten per upload in [`fileConfig`](/docs/configuration/librechat_yaml/object_structure/file_config).
+
+## Ondertekening van gegenereerde afbeeldingen [#generated-image-signing]
+
+LibreChat gebruikt deze twee PEM-bestanden om gegenereerde afbeeldingen te ondertekenen met C2PA Content Credentials wanneer `fileConfig.imageGeneration.contentCredentials.enabled` is ingesteld op `true` in `librechat.yaml`. Zie [Content Credentials](/docs/configuration/librechat_yaml/object_structure/file_config#content-credentials) voor wat de bestanden moeten bevatten.
+
+<OptionTable
+  options={[
+    [
+      'IMAGE_SIGNING_KEY_PATH',
+      'string',
+      'Pad naar de niet-versleutelde PEM-privésleutel.',
+      '# IMAGE_SIGNING_KEY_PATH=/path/to/image-signing.key',
+    ],
+    [
+      'IMAGE_SIGNING_CERT_PATH',
+      'string',
+      'Pad naar het PEM-certificaatbestand: het certificaat dat overeenkomt met de sleutel eerst, gevolgd door eventuele tussenliggende certificaten.',
+      '# IMAGE_SIGNING_CERT_PATH=/path/to/image-signing.pem',
+    ],
+  ]}
+/>
+
+Het LibreChat-proces moet beide bestanden kunnen lezen. Koppel met Docker Compose de map die ze bevat aan de `api`-service en stel beide variabelen in op de paden binnen de container:
+
+```yaml filename="docker-compose.override.yml"
+services:
+  api:
+    volumes:
+      - type: bind
+        source: /path/to/image-signing
+        target: /app/image-signing
+        read_only: true
+```
+
+```bash filename=".env"
+IMAGE_SIGNING_KEY_PATH=/app/image-signing/image-signing.key
+IMAGE_SIGNING_CERT_PATH=/app/image-signing/image-signing.pem
+```
+
+De `api`-service draait als de `UID` en `GID` die zijn ingesteld in `.env`, dus die gebruiker heeft leestoegang tot de bestanden nodig. Door de map te koppelen in plaats van elk bestand afzonderlijk, kan de container een vernieuwd paar zien dat de oude bestanden vervangt.
 
 ## Code Interpreter [#code-interpreter]
 
@@ -2050,6 +2173,19 @@ Om te voorkomen dat LibreChat een database-indexeringssynchronisatie met Meilise
   ]}
 />
 
+Verhoog `MEILI_TASK_WAIT_TIMEOUT_MS` als de indexering time-out bij grote imports of op een trage Meilisearch-instantie. Als de wachttijd verloopt, laat LibreChat het document in behandeling staan voor synchronisatie. Het schrijven wordt dan niet opnieuw ingediend om dubbele taken te voorkomen. De HTTP-request-timeout blijft op 10 seconden staan.
+
+<OptionTable
+  options={[
+    [
+      'MEILI_TASK_WAIT_TIMEOUT_MS',
+      'integer',
+      'Maximale tijd in milliseconden dat LibreChat een in de wachtrij geplaatste Meilisearch-indexeringstaak controleert. Standaard: 60000.',
+      'MEILI_TASK_WAIT_TIMEOUT_MS=60000',
+    ],
+  ]}
+/>
+
 ## RAG API [#rag-api]
 
 Configureer Retrieval-Augmented Generation voor document-indexering en contextbewuste antwoorden. Zie: **[RAG API Configuration](/docs/configuration/rag_api)**
@@ -2239,7 +2375,7 @@ Gebonden onderliggende continuaties, losgekoppelde Subagent bovenliggende contin
 
 De in-memory generation store ondersteunt proces-lokale Event Actor detached completion zolang het proces actief blijft. Redis generation streams voegen duurzaam herstel na herstart en replica-overdracht toe. Zie [Generation Protocol Compatibility](/docs/configuration/redis#generation-protocol-compatibility) vóór een implementatie met gemengde versies.
 
-Laat `AGENT_TRIGGERS_SELF_URL` oningesteld voor het normale bound-listener pad. Stel dit alleen in wanneer interne event-toegang via een andere HTTP-origin moet verlopen, zoals een TLS-front door. De waarde moet een HTTP- of HTTPS-URL zijn zonder ingesloten inloggegevens.
+Laat `AGENT_TRIGGERS_SELF_URL` ongezet voor het normale pad met de gebonden listener. Stel de variabele in wanneer interne event-admissie via een andere HTTP-oorsprong moet verlopen, zoals een TLS-frontdoor, of wanneer [externe Discord-workers](/docs/features/agent_channels/discord/setup#run-external-discord-workers) op een andere host draaien of tegen een API die is gestart met `PORT=0`. De waarde moet een HTTP- of HTTPS-URL zijn zonder ingesloten inloggegevens.
 
 LibreChat stelt een geauthenticeerde Agent Events API beschikbaar; er wordt geen niet-geauthenticeerde webhook blootgesteld. API-sleutelidentiteit, Remote Agents-machtigingen, doeltoegang, idempotentie en de speciale rate limit voor Agent Events beschermen de inkomende verzoeken. Op MongoDB gebaseerde ordeningsrijen, actor-mailboxen, ontvangstbewijzen, leases, nieuwe pogingen en dead letters ondersteunen workers over replica's heen. Zie [Agent Event Delivery](/docs/features/agents_api#agent-events) en [Agents API - Agent Events](/docs/features/agents_api#agent-events) voor het gedrag en voorbeelden.
 
@@ -2259,13 +2395,13 @@ Deze sectie bevat de configuratie voor:
     [
       'ENABLE_INSIGHTS',
       'boolean',
-      'Schakelt het op MongoDB gebaseerde Insights-dashboard in. Standaard: false.',
+      'Opent het door MongoDB ondersteunde Insights-dashboard voor geautoriseerde niet-beheerders (vereist een herstart). Beheerders hebben standaard al toegang, tenzij interface.insights is ingesteld op false in librechat.yaml. Standaard: false.',
       'ENABLE_INSIGHTS=false',
     ],
   ]}
 />
 
-Wanneer ingeschakeld, kunnen beheerders en accounts met de `read:insights`-capaciteit elke Agent bekijken, en andere gebruikers alleen de Agents waarvoor zij het recht **View insights** hebben gekregen. Query's zijn beperkt tot de tenant en tonen opgeslagen activiteitsstatistieken en metadata van recente gesprekken. Zie [Admin Insights](/docs/features/insights) voor definities van statistieken en details over toegang.
+Beheerders (`ADMIN`-rol) hebben standaard toegang tot Insights via [`interface.insights`](/docs/configuration/librechat_yaml/object_structure/interface#insights), zelfs wanneer `ENABLE_INSIGHTS=false`. Door `ENABLE_INSIGHTS=true` in te stellen, wordt Insights opengesteld voor niet-beheerders: accounts met de `read:insights`-capaciteit kunnen **Alle activiteit** en elke tenant-agent bekijken, en andere gebruikers kunnen alleen de agents bekijken waarvoor zij **Bekijk inzichten**-toegang hebben gekregen. Wanneer `ENABLE_INSIGHTS=true` is, behouden beheerders ook toegang als `interface.insights` `false` is. Om Insights voor iedereen uit te schakelen, inclusief beheerders, stel je `interface.insights: false` (of `interface.insights.enabled: false`) in `librechat.yaml` in en laat je `ENABLE_INSIGHTS=false` staan. Query's zijn beperkt tot de tenant en tonen opgeslagen activiteitsmetrieken en metadata van recente gesprekken. Zie [Admin Insights](/docs/features/insights) voor metriekdefinities en details over toegang.
 
 ### Auditlogboek [#audit-log]
 
@@ -3099,7 +3235,7 @@ zie: **[Authenticatiesysteem](/docs/configuration/authentication)**
     [
       'ALLOW_PASSWORD_RESET',
       'boolean',
-      'Schakel de mogelijkheid voor gebruikers in of uit om hun wachtwoord zelf opnieuw in te stellen',
+      'Schakel de mogelijkheid voor gebruikers in of uit om hun wachtwoord zelf opnieuw in te stellen. Dit geldt alleen voor lokale accounts.',
       'ALLOW_PASSWORD_RESET=false',
     ],
     [
@@ -3141,6 +3277,8 @@ zie: **[Authenticatiesysteem](/docs/configuration/authentication)**
   ]}
 />
 
+Wachtwoordherstel is bedoeld voor accounts met een lokaal wachtwoord. Zie [Alleen lokale accounts](/docs/configuration/authentication#local-accounts-only).
+
 Zie [Email Address Change](/docs/configuration/authentication/email#email-address-change) voor `ALLOW_EMAIL_CHANGE` en [Required Two-Factor Authentication](/docs/configuration/authentication#required-two-factor-authentication) voor `ENFORCE_TWO_FACTOR_AUTHENTICATION`.
 
 > **Snelle tip:** Zelfs als registratie is uitgeschakeld, kun je gebruikers direct aan de database toevoegen met `npm run create-user`.
@@ -3162,6 +3300,12 @@ Zie [Email Address Change](/docs/configuration/authentication/email#email-addres
       'integer (milliseconds)',
       'Verlooptijd van het refresh token.',
       'REFRESH_TOKEN_EXPIRY=(1000 * 60 * 60 * 24) * 7',
+    ],
+    [
+      'REFRESH_TOKEN_GRACE_MS',
+      'integer (milliseconds)',
+      'Tabbladen delen één refresh-token, waardoor een tabblad kan vernieuwen met het token dat de vernieuwing van een andere tab zojuist heeft vervangen. Zolang deze tijd loopt, levert die vernieuwing nog steeds een access-token op zonder de sessie opnieuw te roteren. Accepteert rekenkundige expressies zoals SESSION_EXPIRY. 0 weigert deze meteen.',
+      'REFRESH_TOKEN_GRACE_MS=60000',
     ],
     [
       'SESSION_COOKIE_SECURE',
@@ -3500,7 +3644,7 @@ Voor meer informatie:
     [
       'OPENID_AUTO_REDIRECT',
       'boolean',
-      'Of er automatisch moet worden omgeleid naar de OpenID-provider.',
+      'Of de gebruiker automatisch moet worden doorgestuurd naar de OpenID-provider op de inlogpagina. Standaard: false. Wanneer gepubliceerde beleidslinks (interface.privacyPolicy.externalUrl of interface.termsOfService.externalUrl) of interface.termsOfService.modalAcceptance zijn geconfigureerd, opent de inlogpagina een dialoogvenster voor beleidsbeoordeling met die links (en inline modalContent wanneer modalAcceptance true is) voordat wordt doorgestuurd; Doorgaan start de OpenID-aanmelding en Ik accepteer niet annuleert de automatische doorverwijzing en houdt de bezoeker uitgelogd. Het bezoeken van /login?redirect=false slaat de automatische doorverwijzing ook over.',
       'OPENID_AUTO_REDIRECT=true',
     ],
     [
@@ -3702,13 +3846,13 @@ LibreChat ondersteunt directe integratie met SharePoint Online en OneDrive for B
     [
       'SHAREPOINT_PICKER_SHAREPOINT_SCOPE',
       'string',
-      'SharePoint-specifieke OAuth-scope voor de bestandskiezer. Wordt gebruikt voor authenticatie bij het openen van de SharePoint-bestandskiezerinterface.',
+      'Alleen-lezen SharePoint-scope voor de bestandskiezer, op de oorsprong van SHAREPOINT_BASE_URL: AllSites.Read, MyFiles.Read, of beide. Een .default-scope wordt geweigerd, en het uitgegeven token mag geen andere gedelegeerde SharePoint-machtigingen bevatten.',
       'SHAREPOINT_PICKER_SHAREPOINT_SCOPE=https://yourtenant.sharepoint.com/AllSites.Read',
     ],
     [
       'SHAREPOINT_PICKER_GRAPH_SCOPE',
       'string',
-      'Microsoft Graph API-scope voor het downloaden van bestanden. Wordt gebruikt voor het downloaden van bestanden van SharePoint na selectie.',
+      'Microsoft Graph-scope die de server gebruikt om geselecteerde bestanden te downloaden: Files.Read, Files.Read.All of Sites.Read.All. Het Graph-token blijft op de server.',
       'SHAREPOINT_PICKER_GRAPH_SCOPE=Files.Read.All',
     ],
   ]}
@@ -3838,6 +3982,12 @@ Er kan slechts één authenticatiemethode tegelijk actief zijn.
       'boolean',
       '<Optional>: Indien "true", wordt de volledige SAML Response ondertekend. Anders wordt alleen de Assertion ondertekend (standaard).',
       'SAML_USE_AUTHN_RESPONSE_SIGNED=',
+    ],
+    [
+      'SAML_DISABLE_REQUESTED_AUTHN_CONTEXT',
+      'boolean',
+      '<Optioneel>: Indien "true", bevat het aanmeldingsverzoek geen authenticatiecontext en kiest de identiteitsprovider de aanmeldingsmethode. Gebruik deze instelling wanneer Microsoft Entra ID MFA- of FIDO2-aanmeldingen weigert met AADSTS75011. Indien "false" of niet ingesteld (standaard), wordt aanmelding met wachtwoord via een beveiligd transport aangevraagd. Dit geldt voor reguliere en beheerders-SAML-aanmelding.',
+      '# SAML_DISABLE_REQUESTED_AUTHN_CONTEXT=',
     ],
   ]}
 />
@@ -4107,7 +4257,7 @@ Zie: **[Azure Blob Storage CDN Configuration](/docs/configuration/cdn/azure)**
     [
       'AZURE_STORAGE_PUBLIC_ACCESS',
       'boolean',
-      'Maak geüploade blobs openbaar leesbaar. Standaard: true; zet dit op false om blobs privé te houden.',
+      'Openbare blobtoegang toestaan bij het aanmaken van een container (standaard true). Stel dit in op false voor privéopslag en zorg ervoor dat een bestaande container in Azure privé is.',
       'AZURE_STORAGE_PUBLIC_ACCESS=false',
     ],
     [
@@ -4169,6 +4319,18 @@ Het correct instellen van cache-headers is cruciaal voor het optimaliseren van d
 
 > **Markdown voorbeeld:** `CUSTOM_FOOTER=[Link 1](http://example1.com) | [Link 2](http://example2.com)`
 
+#### Logo en pictogram [#logo-and-icon]
+
+Fallbacks voor [`interface.logo`](/docs/configuration/librechat_yaml/object_structure/interface#logo) in `librechat.yaml`. Elke variabele wordt alleen gebruikt wanneer het overeenkomende yaml-veld niet is ingesteld. Een waarde moet een http(s)-URL of een pad zijn dat door de app wordt aangeboden; alles anders wordt genegeerd met een waarschuwing en blijft het meegeleverde logo staan.
+
+<OptionTable
+  options={[
+    ['APP_LOGO_URL', 'string', 'Logo weergegeven op de aanmeldings-, registratie-, OAuth- en kanaalkoppelingspagina\'s en in de uitgeklapte zijbalkkop. Hetzelfde als interface.logo.url.', '# APP_LOGO_URL=https://example.com/logo.svg'],
+    ['APP_LOGO_DARK_URL', 'string', 'Logo getoond in plaats van APP_LOGO_URL in donkere modus. Hetzelfde als interface.logo.darkUrl.', '# APP_LOGO_DARK_URL=https://example.com/logo-dark.svg'],
+    ['APP_ICON_URL', 'string', 'Browsertabblad- en startschermpictogram, eenmalig gelezen bij het starten van de server. Zelfde als interface.logo.iconUrl.', '# APP_ICON_URL=https://example.com/icon.png'],
+  ]}
+/>
+
 #### Themakleuren [#theme-colors]
 
 <OptionTable
@@ -4219,14 +4381,14 @@ Google Tag Manager wordt pas geladen nadat een gebruiker de cookiebanner voor an
 
 #### Gesprek importeren [#conversation-import]
 
-Configureer limieten voor het importeren van gespreksbestanden om geheugenproblemen te voorkomen.
+Stel hier de uploadlimiet in. Configureer limieten voor afzonderlijke JSON-bestanden, ongecomprimeerde ZIP-items en achtergrondtaken in [conversationImports](/docs/configuration/librechat_yaml/object_structure/conversation_imports). Zowel de import in Instellingen als de [importadressen voor scripts](/docs/features/import_convos#import-from-a-script) volgen deze limieten.
 
 <OptionTable
   options={[
     [
       'CONVERSATION_IMPORT_MAX_FILE_SIZE_BYTES',
       'number',
-      'Maximale bestandsgrootte in bytes voor het importeren van gesprekken. Standaard: 0 (geen limiet). Voorbeeld: 262144000 (250 MiB).',
+      'Maximale uploadgrootte in bytes voor een JSON- of ZIP-gesprekexport. De server gebruikt standaard 262144000 (250 MiB).',
       '# CONVERSATION_IMPORT_MAX_FILE_SIZE_BYTES=262144000',
     ],
   ]}
@@ -4554,8 +4716,8 @@ Voor gedetailleerde configuratie en voorbeelden, zie: **[Redis Configuration Gui
     [
       'REDIS_RETRY_MAX_ATTEMPTS',
       'number',
-      'Maximaal aantal herverbindingspogingen. Stel in op 0 voor onbeperkte pogingen. Standaard: 10.',
-      '# REDIS_RETRY_MAX_ATTEMPTS=10',
+      'Maximaal aantal herverbindingspogingen. Standaard: 0 (onbeperkt). Stel een positieve waarde in om na dat aantal pogingen te stoppen met opnieuw verbinden.',
+      '# REDIS_RETRY_MAX_ATTEMPTS=0',
     ],
     [
       'REDIS_RETRY_MAX_DELAY',

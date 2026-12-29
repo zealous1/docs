@@ -1,5 +1,5 @@
 import { getByID, search, type AnyOrama } from '@orama/orama'
-import { createContentHighlighter, type SortedResult } from 'fumadocs-core/search'
+import type { SortedResult } from 'fumadocs-core/search'
 
 /**
  * Page-level ranking for the static (advanced) Orama index.
@@ -138,25 +138,24 @@ export async function searchRanked(
 ): Promise<SortedResult[]> {
   if (!query.trim()) return []
 
-  const result = await search(db, {
-    term: query,
-    limit: CANDIDATE_LIMIT,
-    properties: ['content'],
-  })
+  const run = (tolerance: number) =>
+    search(db, { term: query, limit: CANDIDATE_LIMIT, properties: ['content'], tolerance })
+  let result = await run(0)
+  // Typos only: retry with one edit of tolerance when the exact query finds nothing.
+  if (result.hits.length === 0) result = await run(1)
   const pages = rankPages(
     result.hits as unknown as { score: number; document: IndexedDoc }[],
     query,
-    (pageId) => getByID(db, pageId) as IndexedDoc | undefined,
+    (pageId) => getByID(db, pageId),
     options,
   )
 
-  const highlighter = createContentHighlighter(query)
   const list: SortedResult[] = []
   for (const { page, fragments } of pages) {
     list.push({
       id: page.id,
       type: 'page',
-      content: highlighter.highlightMarkdown(page.content),
+      content: page.content,
       breadcrumbs: page.breadcrumbs,
       url: page.url,
     })
@@ -164,7 +163,7 @@ export async function searchRanked(
       list.push({
         id: doc.id.toString(),
         type: doc.type,
-        content: highlighter.highlightMarkdown(doc.content),
+        content: doc.content,
         breadcrumbs: doc.breadcrumbs,
         url: doc.url,
       })

@@ -1,10 +1,19 @@
 ---
 title: LDAP/AD
+seoTitle: LDAP and Active Directory Login for LibreChat
 icon: Users
-description: Learn how to configure LibreChat to use LDAP for user authentication.
+description: 'Let users sign in to LibreChat with LDAP or Active Directory: server URL, bind account, search base and filter, and the other LDAP environment variables.'
 ---
 
 You can use a Lightweight Directory Access Protocol (LDAP) authentication server to authenticate users.
+
+LDAP sign-in requires non-empty string values for both the login identifier (`email` in the request body, including username-based deployments) and `password`. Missing, empty, or non-string values return `400` with `Invalid credentials` before contacting the LDAP authentication provider. No configuration change is required.
+
+Before you turn LDAP off, note that LDAP accounts [cannot sign in with a local password](/docs/configuration/authentication#local-accounts-only). They need LDAP, or the login that replaces it.
+
+When LDAP is enabled, LibreChat hides the self-registration link on the sign-in page even when `ALLOW_REGISTRATION=true`.
+
+LibreChat matches returning LDAP accounts by `ldapId`. If an account with the same email already exists under another provider (such as a local account), LDAP sign-in is refused (`AUTH_FAILED`) and the existing account is left unchanged.
 
 ## LDAP/AD Server Configuration
 
@@ -37,13 +46,13 @@ You can specify a mapping between the attributes of LibreChat users and those of
     [
       'LDAP_ID',
       'string',
-      'Specify a unique user ID. By default, uid or sAMAccountName, mail is used.',
+      'Specify a unique user ID. By default, uses uid, then sAMAccountName, then mail.',
       'LDAP_ID=uid',
     ],
     [
       'LDAP_USERNAME',
       'string',
-      'By default, it uses givenName or mail.',
+      'By default, uses givenName, then mail.',
       'LDAP_USERNAME=givenName',
     ],
     [
@@ -55,18 +64,24 @@ You can specify a mapping between the attributes of LibreChat users and those of
     [
       'LDAP_FULL_NAME',
       'string',
-      'By default, it uses a combination of givenName and surname.',
+      'Comma-separated LDAP attribute(s) joined as the full name. By default, uses cn, name, commonname, or displayName.',
       'LDAP_FULL_NAME=givenName,surname',
     ],
   ]}
 />
 
+In releases after v0.9.0-rc1, directory profile values are validated at sign-in:
+
+- `LDAP_ID` (or the default ID attribute) must resolve to a non-blank string; blank or non-string values fail sign-in (`AUTH_FAILED`).
+- `LDAP_FULL_NAME` trims spaces around comma-separated attribute names and joins string array values while ignoring blank or non-string entries.
+- When `LDAP_EMAIL` or `mail` is present on the entry, it must be a valid email address or sign-in fails (`AUTH_FAILED`).
+- When no email attribute is present, LibreChat generates `<username>@ldap.local` if the username is a valid local part (up to 64 characters, not a 64-character hex string, dot-separated letters, digits, `_`, `+`, `'`, or `-`), or `<sha256(ldapId)>@ldap.local` otherwise. If a generated `<username>@ldap.local` address is already taken by another account, LibreChat falls back to `<sha256(ldapId)>@ldap.local`. A returning user who already has an `@ldap.local` address keeps it when `mail` is absent.
+
 **Username or Email**
 
 By default, LibreChat uses an email address and password for authentication.
 This may sometimes cause problem with LDAP and you may want to use a username instead.
-Set the `LDAP_SEARCH_FILTER` to filter for the username instead (e.g. `LDAP_SEARCH_FILTER=uid={{username}}`
-and configure LibreChat to request login via username:
+Set `LDAP_SEARCH_FILTER` to filter by username instead (for example `LDAP_SEARCH_FILTER=uid={{username}}`) and configure LibreChat to ask for a username on the sign-in form:
 
 <OptionTable
   options={[
@@ -83,12 +98,11 @@ and configure LibreChat to request login via username:
 
 To connect via SSL (ldaps://), such as a company using Windows AD, specify the path to the internal CA certificate with `LDAP_CA_CERT_PATH`.
 
-`LDAP_TLS_REJECT_UNAUTHORIZED` is only applied when `LDAP_CA_CERT_PATH` is set. In that case, certificate verification is **off** unless you explicitly set `LDAP_TLS_REJECT_UNAUTHORIZED=true`. When `LDAP_CA_CERT_PATH` is not set, LibreChat passes no TLS options and the default Node.js behavior applies (the server certificate is checked against the system trust store).
+`LDAP_TLS_REJECT_UNAUTHORIZED` applies only when `LDAP_CA_CERT_PATH` is set. In releases after v0.9.0-rc1, LibreChat verifies the server certificate against that CA by default; set `LDAP_TLS_REJECT_UNAUTHORIZED=false` only to explicitly disable verification. In v0.9.0-rc1 and earlier, verification was off unless you set `LDAP_TLS_REJECT_UNAUTHORIZED=true`. When `LDAP_CA_CERT_PATH` is not set, LibreChat passes no TLS options and Node.js checks the certificate against the system trust store.
 
-<Callout type="warning" title="Enable certificate verification">
-  If you set `LDAP_CA_CERT_PATH` without `LDAP_TLS_REJECT_UNAUTHORIZED=true`, LibreChat trusts any
-  certificate presented by the LDAP server, which exposes bind credentials and user passwords to
-  man-in-the-middle attacks. Always set `LDAP_TLS_REJECT_UNAUTHORIZED=true` in production.
+<Callout type="warning" title="Keep certificate verification enabled">
+  In production, leave `LDAP_TLS_REJECT_UNAUTHORIZED` unset, or set it to `true` on v0.9.0-rc1 and
+  earlier. With `false`, LibreChat does not check that it is talking to your LDAP server.
 </Callout>
 
 <OptionTable
@@ -102,7 +116,7 @@ To connect via SSL (ldaps://), such as a company using Windows AD, specify the p
     [
       'LDAP_TLS_REJECT_UNAUTHORIZED',
       'boolean',
-      'Verify the LDAP server certificate against LDAP_CA_CERT_PATH. Must be true to enable verification; ignored when LDAP_CA_CERT_PATH is not set.',
+      'Verify the LDAP server certificate against LDAP_CA_CERT_PATH. Ignored when LDAP_CA_CERT_PATH is unset. Defaults to true (set false only to disable); releases up to v0.9.0-rc1 required true to enable verification.',
       'LDAP_TLS_REJECT_UNAUTHORIZED=true',
     ],
   ]}
@@ -110,7 +124,7 @@ To connect via SSL (ldaps://), such as a company using Windows AD, specify the p
 
 **LDAP StartTLS**
 
-Enabling LDAP StartTLS allows LibreChat to upgrade an insecure connection to a secure TLS connection. This is useful if you want to secure the connection without switching to ldaps://.
+Enabling LDAP StartTLS allows LibreChat to upgrade an insecure connection to a secure TLS connection. This is useful if you want to secure the connection without switching to ldaps://. Use either an `ldaps://` address in `LDAP_URL` or `LDAP_STARTTLS=true`, not both: together they do not work.
 
 <OptionTable
     options={[
@@ -122,3 +136,9 @@ Enabling LDAP StartTLS allows LibreChat to upgrade an insecure connection to a s
         ],
     ]}
 />
+
+In releases after v0.9.0-rc1, sign-in with `LDAP_STARTTLS=true` starts only once the connection is encrypted. If the directory refuses StartTLS, drops the connection or does not finish within 30 seconds, nobody can sign in through LDAP until the problem is solved: the login page shows "There was an internal server error. Please wait a few moments and try again.", and the server log says `LDAP connection could not be encrypted:` with the reason. The 30 seconds cannot be changed. This adds no setting and changes no default, and without `LDAP_STARTTLS` nothing changes.
+
+<Callout type="warning" title="Update first, then change LDAP passwords">
+  If you use `LDAP_STARTTLS=true`: after you update to a release with this change, change the password of the LDAP service account (`LDAP_BIND_CREDENTIALS`), if you use one, and have the people who sign in through LDAP change their directory passwords.
+</Callout>

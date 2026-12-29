@@ -1,78 +1,64 @@
 ---
 title: Query Parameters
+seoTitle: LibreChat URL Query Parameters
 icon: Link
-description: Open LibreChat with the endpoint, model, agent, prompt, and settings already chosen by adding query parameters to a chat URL.
+description: Open LibreChat with the endpoint, model, agent, MCP servers, prompt, and settings already chosen by adding query parameters to a chat URL.
 ---
 
-You can add query parameters to a chat URL to pick the endpoint and model, load an agent or model spec, fill in the prompt, or change model settings before the chat starts. This is how you build a bookmark, a launcher shortcut (Raycast, Alfred, a browser keyword), or a link from another app that drops someone straight into the right setup.
+import { BookOpen, Layers, SlidersHorizontal } from 'lucide-react'
 
-```
-https://chat.example.com/c/new?endpoint=anthropic&model=claude-sonnet-4-5&prompt=Summarize%20this%20article
-```
+Add query parameters to a LibreChat chat URL to preselect an endpoint, model, agent, model spec, MCP servers, prompt, model settings, or theme before the chat starts. Use them for bookmarks, launcher shortcuts (Raycast, Alfred, browser keywords), or links from another app.
 
-Parameters work on a new chat (`/c/new`) and on an existing one (`/c/<conversation-id>`). After LibreChat reads them, it clears them from the address bar, so reloading the page doesn't apply them again.
+<ThemeImage
+  light="/images/user_guides/chatting/mcp-url-preselect-chips-light.webp"
+  dark="/images/user_guides/chatting/mcp-url-preselect-chips-dark.webp"
+  alt="A new chat opened with the mcp and prompt query parameters, showing Docs Search and Travel Tools preselected as chips in the composer bar"
+/>
 
-## Pick the endpoint and model
+## What you can do with it
 
-`endpoint` and `model` together are the most predictable combination.
+- **[Pick endpoint and model](/docs/configuration/librechat_yaml/object_structure/interface#url-query-parameters):** Pass `endpoint` and `model` for built-in providers or custom endpoints (matched case-insensitively).
+- **[Load an agent or model spec](/docs/configuration/librechat_yaml/object_structure/interface#url-query-parameters):** Open a saved agent with `agent_id` or a preset with `spec`, layering extra URL settings on top.
+- **[Preselect MCP servers](/docs/configuration/librechat_yaml/object_structure/interface#preselect-mcp-servers):** Pass one or more server keys with `mcp` on `/c/new` to enable chips on load. <span id="preselect-mcp-servers" className="scroll-m-28" />
+- **[Fill in or send a prompt](/docs/configuration/librechat_yaml/object_structure/interface#url-query-parameters):** Prefill the composer with URL-encoded `prompt` (or `q`), and optionally add `submit=true` when enabled.
+- **[Override model settings](/docs/configuration/librechat_yaml/object_structure/interface#url-model-settings):** Pass endpoint-supported parameters such as `temperature`, `reasoning_effort`, `web_search`, `promptCache`, or `promptPrefix`.
+- **[Hand over color mode](/docs/configuration/librechat_yaml/object_structure/interface#colormodefromurl):** Pass `theme=light`, `theme=dark`, or `theme=system` when enabled.
 
-- `endpoint` alone switches to that endpoint and uses the model you last picked there, or the first model in its list.
-- `model` alone switches the model within the current endpoint, if that endpoint has it.
+## Good to know
 
-Built-in endpoint values are `openAI`, `azureOpenAI`, `google`, `anthropic`, `bedrock`, `agents`, `assistants`, and `azureAssistants`. For a [custom endpoint](/docs/quick_start/custom_endpoints), use the name from your config; the match is case-insensitive, so `endpoint=openrouter` finds an endpoint named `OpenRouter`.
+Most parameters work on both `/c/new` and `/c/<conversation-id>`, while `mcp` applies only to new non-agent chats (`/c/new`). LibreChat clears parameters from the address bar after reading them so reloading does not reapply them.
 
-## Load an agent, assistant, or model spec
+When model specs are enforced, spec values win over the URL. In releases after v0.9.0-rc1, an `agent_id` link without `spec` auto-selects the matching visible model spec when exactly one spec names that agent. Invalid settings are dropped silently, and inaccessible or OAuth MCP servers are never auto-authorized.
 
-```
-/c/new?agent_id=agent_abc123
-/c/new?assistant_id=asst_abc123
-/c/new?spec=meeting-notes
-```
+## What it needs
 
-`agent_id` and `assistant_id` set the endpoint for you. `spec` loads a [model spec](/docs/configuration/librechat_yaml/object_structure/model_specs) by its `name`. Any other settings in the same URL are applied on top of the spec's preset. If your admin enforces model specs, include `spec` in every link, and expect the spec's own values to win over the URL.
+Query parameters work **on by default**. Automatic sending with `submit=true` is **off by default** (`interface.autoSubmitFromUrl`; defaulted to `true` up to v0.8.9). Setting the color mode with `theme` is also **off by default** (`interface.colorModeFromUrl`). See [URL query parameters](/docs/configuration/librechat_yaml/object_structure/interface#url-query-parameters).
 
-## Fill in or send the prompt
+## Next steps
 
-`prompt` (or the shorter `q`) puts text in the message box. If both are present, `prompt` wins.
-
-Add `submit=true` to send it as soon as the chat is ready:
-
-```
-/c/new?endpoint=openAI&model=gpt-4o&prompt=Explain%20quantum%20computing&submit=true
-```
-
-If the requested settings can't be applied within a few seconds, the prompt is left in the message box instead of being sent. Your admin can also turn auto-send off, in which case `submit=true` only fills in the prompt and you press send yourself.
-
-Values must be URL-encoded. In JavaScript, `encodeURIComponent()` does it:
-
-```js
-const url = `/c/new?prompt=${encodeURIComponent('Write a function: def hello()')}`;
-// /c/new?prompt=Write%20a%20function%3A%20def%20hello()
-```
-
-## Change model settings
-
-Any of these can be added to the URL. Each one only takes effect on endpoints that support it, and values are checked before they're applied; anything invalid is dropped without an error.
-
-| Endpoint | Parameters |
-| --- | --- |
-| Any | `maxContextTokens`, `resendFiles`, `promptPrefix` (custom instructions) |
-| OpenAI, Azure OpenAI, custom | `temperature`, `top_p`, `presence_penalty`, `frequency_penalty`, `stop`, `max_tokens`, `reasoning_effort`, `reasoning_summary`, `verbosity`, `useResponsesApi`, `disableStreaming`, `imageDetail` (`low`, `auto`, `high`) |
-| OpenAI Responses API | `reasoning_mode` (`standard`, `pro`), `reasoning_context` (`auto`, `current_turn`, `all_turns`) |
-| OpenAI, Anthropic, Google | `web_search` (`true`/`false`), `fileTokenLimit` (token cap for file content) |
-| Anthropic, Google | `temperature`, `topP`, `topK`, `maxOutputTokens`, `thinking`, `thinkingBudget`, `thinkingLevel` |
-| Anthropic | `effort` (`low`, `medium`, `high`, `xhigh`, `max`), `thinkingDisplay` (`auto`, `summarized`, `omitted`, or `updates` for only the progress notes between tool calls) |
-| Anthropic, Bedrock (Anthropic models), OpenRouter | `promptCache` (`true`/`false`), `promptCacheTtl` (`5m` or `1h`) |
-| Google | `url_context=true` lets Gemini read URLs in your message |
-| Bedrock | `region`, `maxTokens`, `temperature`, `topP`, `reasoning_effort` |
-| Assistants | `instructions` (replaces the assistant's instructions for this run), `append_current_datetime=true` |
-
-The meaning and allowed values of each field are listed under [model spec preset fields](/docs/configuration/librechat_yaml/object_structure/model_specs). Passing a value the provider rejects (a `max_tokens` above the model's limit, say) gives you an API error on send; start a **New chat** to clear it.
-
-## Set the color mode
-
-If your admin enables it, `theme=light`, `theme=dark`, or `theme=system` on a link sets your color mode, so an app that links into LibreChat can hand over its own. It's saved as your preference until you change it in settings.
-
-## Setup
-
-Query parameters work without setup. Admins can stop `submit=true` from sending automatically with [`interface.autoSubmitFromUrl`](/docs/configuration/librechat_yaml/object_structure/interface#autosubmitfromurl), and enable the `theme` parameter with [`interface.colorModeFromUrl`](/docs/configuration/librechat_yaml/object_structure/interface#colormodefromurl).
+<Cards num={3}>
+  <Card
+    title="Full parameter reference"
+    href="/docs/configuration/librechat_yaml/object_structure/interface#url-query-parameters"
+    icon={<SlidersHorizontal />}
+    arrow
+  >
+    Every parameter, endpoint table, and admin switch
+  </Card>
+  <Card
+    title="Start a chat with MCP"
+    href="/docs/user_guides/chatting#start-a-chat-with-mcp-servers-preselected"
+    icon={<BookOpen />}
+    arrow
+  >
+    Bookmark and share links with preselected MCP servers
+  </Card>
+  <Card
+    title="Model specs"
+    href="/docs/configuration/librechat_yaml/object_structure/model_specs"
+    icon={<Layers />}
+    arrow
+  >
+    Preset fields and enforced model spec rules
+  </Card>
+</Cards>

@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page } from './fixtures'
 
 const hydrationError =
   /(?:Minified React error #418|Hydration failed|hydration mismatch|server rendered HTML didn't match|text content does not match server-rendered HTML)/i
@@ -69,5 +69,9 @@ test.describe('docs hydration', () => {
     const sitemap = documents.join('\n')
     expect(sitemap).toContain('/docs/quick_start')
     expect(sitemap).not.toMatch(/\/en\/docs(?:\/|<)/)
+    // Markdown copies, APIs and machine-readable files are not pages.
+    expect(sitemap).not.toMatch(
+      /\/(llms\.mdx|llms\.txt|llms-full\.txt|api|openapi\.json|auth\.md)[/<]/,
+    )
   })
 })

@@ -1,12 +1,13 @@
 ---
 title: Balance
+seoTitle: librechat.yaml Balance Settings
 icon: Coins
-description: Configure token credit balances for users in LibreChat
+description: 'Turn on token credit balances for LibreChat users with the balance block in librechat.yaml: start balance, automatic refills, reservations and display.'
 ---
 
 ## Overview
 
-The `balance` object allows administrators to configure how token credit balances are managed for users within LibreChat. Settings include enabling balance tracking, initializing user balances, and configuring automatic token refill behavior.
+The `balance` object allows administrators to configure how token credit balances are managed for users within LibreChat. Settings include enabling balance tracking, initializing user balances, and configuring automatic token refill behavior. For what users see in the sidebar and **Settings > Account > Billing**, see [Account usage](/docs/user_guides/settings#sidebar-usage-and-balance-display) and [Billing settings](/docs/user_guides/settings#billing).
 
 **Fields under `balance`:**
 
@@ -17,6 +18,7 @@ The `balance` object allows administrators to configure how token credit balance
 - `refillIntervalUnit`
 - `refillAmount`
 - `refillMode`
+- `refillAnchor`
 - `reservationTtlMs`
 - `display`
 
@@ -175,6 +177,8 @@ balance:
 
 **Default:** `"add"`
 
+In `add` mode, credits are not added the moment the interval ends: the refill comes with the first message after that which the remaining credits cannot cover, and then covers that message too.
+
 **Example:**
 
 ```yaml filename="balance / refillMode"
@@ -184,6 +188,31 @@ balance:
   refillIntervalValue: 1
   refillIntervalUnit: "months"
   refillAmount: 500000
+```
+
+
+## refillAnchor
+
+**Key:**
+
+<OptionTable
+    options={[
+        ['refillAnchor', 'String', 'ISO 8601 timestamp with a Z or ±HH:MM offset. Period boundaries fall on this instant plus whole refill intervals, so every user refills or resets at the same moment. Omit it to keep rolling periods that run from each user\'s own last refill.', 'Requires refillIntervalValue to be a positive integer.'],
+    ]}
+/>
+
+For example, `2026-01-05T00:00:00Z` with a one-week interval resets every Monday at 00:00 UTC. A user who was away for several boundaries receives one allowance, not one per missed period, and a new user's first period ends at the next boundary with the full allowance. Monthly boundaries follow the anchor's own calendar, and an anchor day a month lacks falls back to that month's last day. The offset is fixed, so a local-time anchor moves by an hour relative to local time across daylight-saving changes. For anchored periods the [sidebar usage display](/docs/user_guides/settings#sidebar-usage-and-balance-display) and [Billing settings](/docs/user_guides/settings#billing) show the reset date instead of a countdown.
+
+**Example:**
+
+```yaml filename="balance / refillAnchor"
+balance:
+  autoRefillEnabled: true
+  refillMode: "reset"
+  refillIntervalValue: 1
+  refillIntervalUnit: "weeks"
+  refillAmount: 500000
+  refillAnchor: "2026-01-05T00:00:00Z"
 ```
 
 
@@ -213,11 +242,15 @@ balance:
 
 <OptionTable
     options={[
-        ['display', 'String', 'How the UI presents the balance. "credits" shows the raw figure, "currency" shows its currency value, and "percent" shows the share of the period\'s allotment already spent.', 'One of "credits", "currency", or "percent".'],
+        ['display', 'String', 'How the UI presents the balance. "credits" shows the raw figure, "currency" shows its currency value, and "percent" shows the share of the period\'s allotment already spent (hiding Refill amount and Reset allowance under Settings > Account > Billing).', 'One of "credits", "currency", or "percent".'],
     ]}
 />
 
 **Default:** `"credits"`
+
+- **`credits`:** Shows credits used against the period's allotment (`credits used`), or credits `remaining` when no allotment applies or the balance is above the allotment (for example, after a manual top-up).
+- **`currency`:** Converts credits at 1,000,000 credits per `$1.00 USD` (applying [`interface.currency`](/docs/configuration/librechat_yaml/object_structure/interface#currency) when set) and shows the amount `used` or `remaining`.
+- **`percent`:** Shows the share of the period's allotment spent (`% used`), floored to `0%`-`99%` while credits remain and `100%` at `0` (or **Usage unavailable** when no allotment exists). Raw credit counts are hidden everywhere, including **Settings > Account > Billing**.
 
 **Example:**
 

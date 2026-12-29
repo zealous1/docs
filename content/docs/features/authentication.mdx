@@ -1,69 +1,62 @@
 ---
 title: Authentication
+seoTitle: Single Sign-On (SSO) and Sign-In for LibreChat
 icon: Lock
 description: How people sign up and sign in to LibreChat, from email and password to social logins, SSO, LDAP, two-factor authentication, and passkeys.
 ---
 
-Every LibreChat user signs in before they can chat; there is no guest mode. Out of the box that means an email and password, and an admin can add social logins, OpenID Connect or SAML single sign-on, and LDAP on top of it or in its place.
+import { BookOpen, KeyRound, SlidersHorizontal } from 'lucide-react'
+
+Every LibreChat user signs in before chatting, using email and password out of the box or social logins, OpenID Connect or SAML single sign-on, LDAP, two-factor authentication, and passkeys configured by an administrator.
 
 <ThemeImage
-  light="/images/features/authentication/login-light.png"
-  dark="/images/features/authentication/login-dark.png"
-  alt="The LibreChat Welcome back sign-in page with email and password fields and Continue with Google and Continue with Github buttons below"
+  light="/images/features/authentication/sign-in-providers-light.webp"
+  dark="/images/features/authentication/sign-in-providers-dark.webp"
+  alt="Sign in to LibreChat with email and password above the Google, GitHub, and OpenID Connect buttons"
+  width={360}
 />
 
-## Signing up and signing in
+<span id="set-up-single-sign-on-sso" className="scroll-m-28" />
+<span id="two-factor-authentication" className="scroll-m-28" />
+<span id="staying-signed-in" className="scroll-m-28" />
 
-The login page shows the email and password form, a **Forgot Password?** link when password reset is enabled, and one button per enabled provider (**Continue with Google**, **Continue with Github**, **Continue with Discord**, **Sign in with Apple**, and so on). New users follow **Sign up** under "Don't have an account?" to reach the **Create your account** form, which asks for a full name, an optional username, an email, and a password of at least 8 characters.
+## What you can do with it
 
-On a single-tenant instance, the first account ever created becomes the admin. Create it yourself, right after the first start, and make it a local email and password account so you can still get in if an identity provider is misconfigured. Every later account gets the default `USER` role. Multi-tenant deployments never promote a first user; tenant admins are set up by the operator. See [Access Control](/docs/features/access_control) for what roles control.
+- **[Sign up and verify email](/docs/user_guides/getting_started#create-your-account):** Create a local account, confirm your address when required, and [reset a forgotten password](/docs/user_guides/getting_started#reset-a-forgotten-password) when email delivery is configured.
+- **[Sign in with social logins, SSO, or LDAP](/docs/configuration/authentication/OAuth2-OIDC#identity-providers):** Connect Google, GitHub, Discord, Apple, OpenID Connect providers (such as Microsoft Entra ID, Keycloak, Auth0, Authentik, and AWS Cognito), SAML 2.0, or LDAP/Active Directory, including Entra ID group sync at login.
+- **[Protect accounts with two-factor authentication](/docs/user_guides/settings#turn-on-two-factor-authentication):** Enroll local or LDAP accounts with an authenticator app and one-time backup codes, or make 2FA mandatory on sign-in.
+- **[Sign in with passkeys](/docs/user_guides/settings#add-a-passkey):** Let local accounts use a device screen lock, password manager, or security key instead of a password.
+- **[Change your email address](/docs/user_guides/settings#account):** Update a local account's address through a verification link sent to the new address.
+- **[Stay signed in across sessions](/docs/configuration/authentication#session-expiry-and-refresh-token):** Renew access tokens automatically in the background during the refresh window (7 days from login by default), or follow your identity provider's token lifetime with OpenID token reuse.
 
-When an email service is configured, registration sends a verification link. Whether an unverified user can sign in before clicking it is up to the admin; if they cannot, they see "Your account has not been verified" and can request a new link with **Resend Email**.
+## Good to know
 
-If an admin has limited sign-ups to certain email domains, users from other domains are turned away, and that applies to social and SSO logins too, not just the registration form.
+There is no guest mode: reading a public [shared link](/docs/features/shareable_links) is the only thing that can work without an account, and only when allowed. On a single-tenant server, the first registered account becomes `ADMIN` (multi-tenant deployments never promote the first user). Use either OpenID Connect or SAML; when both are configured, LibreChat uses OpenID Connect and turns SAML off. Allowed email domains apply to social, SSO, and LDAP logins as well as registration.
 
-## Social logins and single sign-on
+## What it needs
 
-Social and SSO buttons only appear for providers the admin has configured. Signing in with a provider for the first time creates a LibreChat account linked to that identity, unless social registration is turned off, in which case only users who already have an account can use it.
+Email and password sign-up and sign-in are **on by default**; social logins, SSO, LDAP, passkeys, and mandatory 2FA are **off by default**. Configure providers, sessions, and required 2FA in [Authentication configuration](/docs/configuration/authentication), [OAuth2 and OpenID Connect](/docs/configuration/authentication/OAuth2-OIDC), [SAML](/docs/configuration/authentication/SAML), [LDAP](/docs/configuration/authentication/ldap), [Passkeys](/docs/configuration/authentication/passkeys), and [Email setup](/docs/configuration/authentication/email). Set allowed domains and button order under [`registration`](/docs/configuration/librechat_yaml/object_structure/registration).
 
-Supported providers include Google, GitHub, Discord, Facebook, Apple, any OpenID Connect provider (Entra ID, Keycloak, Auth0, Authentik, Cognito, and others), SAML, and LDAP or Active Directory. With OpenID token reuse enabled on Entra ID, a user's Entra group memberships are synced into LibreChat at each login, which makes those groups available for sharing.
+## Next steps
 
-## Two-factor authentication
-
-Users with an email and password or LDAP account can turn on 2FA from **Settings > Account > Two-factor authentication**. Setup walks through scanning a QR code with an authenticator app, confirming a code, and saving **Backup Codes**, which are shown only once. After that, signing in asks for a code from the app, or a backup code instead. Accounts that sign in through a social provider or SSO do not see the setting, since their identity provider handles MFA.
-
-An admin can make 2FA mandatory. Users who have not set it up are stopped on a **Two-Factor Authentication Required** screen right after signing in and must finish setup before they can use LibreChat. Once it is required, the disable control shows **Required by administrator** and 2FA cannot be turned off.
-
-Changes to 2FA from Settings (enabling, verifying, disabling, regenerating backup codes) share a budget of 7 requests per 5 minutes per account by default, successful ones included. Going over it shows a message telling you when to try again; it does not mean your code was wrong.
-
-## Passkeys
-
-When an admin enables them, users can add a passkey (a device screen lock, a password manager, or a security key) under **Settings > Account > Passkeys** with **Add passkey**, then use **Sign in with a passkey** on the login page instead of a password. Adding and removing a passkey both ask for the account password first. If the account also has 2FA, the code is still asked for after a passkey sign-in.
-
-<ThemeImage
-  light="/images/features/authentication/account-security-light.png"
-  dark="/images/features/authentication/account-security-dark.png"
-  alt="Settings dialog on the Account tab showing the Two-factor authentication and Passkeys rows in the security section"
-/>
-
-## Changing your email address
-
-Email and password users can change their address under **Settings > Account > Email address** with **Change**. In the **Change email address** dialog, enter the new address and your current password, then **Send verification link**.
-
-- Nothing changes until you open the link sent to the new address. It works once and expires after 15 minutes by default, and changing your password before opening it invalidates it.
-- The current address gets a security notice as soon as a change is requested, and both addresses get a notice once the change goes through.
-- The new address cannot belong to another account, and it has to be in the allowed domains if the admin set any.
-
-The option only appears when the server can send email and the admin has not turned it off.
-
-## Staying signed in
-
-A session renews itself in the background, so you are not asked to log in every 15 minutes even though that is how long an access token lasts. What ends a session is the refresh window, 7 days by default, counted from when you logged in: staying active does not extend it. You are also signed out if you choose **Log out**, if the browser drops the session cookie, or when your password is reset, which signs the account out everywhere.
-
-With OpenID token reuse turned on, the session follows your identity provider's refresh token instead, so the provider's lifetime and revocation rules decide when you are signed out.
-
-Reading a [shared link](/docs/features/shareable_links) is the one thing that can work without an account, and only if the admin allows public shared links.
-
-## Setup
-
-Email and password sign-up and login are on by default; social logins are off until an admin configures a provider. Everything here is set up by an admin: start with [Authentication configuration](/docs/configuration/authentication) (including [required 2FA](/docs/configuration/authentication#required-two-factor-authentication) and session lengths), then the guides for [OAuth2 and OpenID Connect](/docs/configuration/authentication/OAuth2-OIDC), [SAML](/docs/configuration/authentication/SAML), [LDAP](/docs/configuration/authentication/ldap), [passkeys](/docs/configuration/authentication/passkeys), and [email](/docs/configuration/authentication/email) (which also covers [email address changes](/docs/configuration/authentication/email#email-address-change)). Domain restrictions and the order of the login buttons live in the [`registration`](/docs/configuration/librechat_yaml/object_structure/registration) block of `librechat.yaml`.
+<Cards num={3}>
+  <Card title="Getting Started" href="/docs/user_guides/getting_started" icon={<BookOpen />} arrow>
+    Sign up, verify your email, use 2FA, and reset passwords
+  </Card>
+  <Card
+    title="Authentication configuration"
+    href="/docs/configuration/authentication"
+    icon={<SlidersHorizontal />}
+    arrow
+  >
+    Environment variables, sessions, required 2FA, and user scripts
+  </Card>
+  <Card
+    title="SSO and OAuth2 setup"
+    href="/docs/configuration/authentication/OAuth2-OIDC"
+    icon={<KeyRound />}
+    arrow
+  >
+    Identity provider guides for OpenID Connect, OAuth2, and SAML
+  </Card>
+</Cards>

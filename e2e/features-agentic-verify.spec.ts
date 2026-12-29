@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page } from './fixtures'
 
 const FEATURE_PAGES = [
   'mcp',
@@ -62,7 +62,7 @@ test.describe('Agentic feature pages', () => {
           await image.scrollIntoViewIfNeeded()
           await expect(image, `${path} ${colorScheme}`).toHaveAttribute(
             'src',
-            new RegExp(`-${colorScheme}\\.png$`),
+            new RegExp(`-${colorScheme}\\.(png|webp)$`),
           )
           await expect
             .poll(() => image.evaluate((img) => (img as HTMLImageElement).naturalWidth))
@@ -77,7 +77,7 @@ test.describe('Agentic feature pages', () => {
   }) => {
     for (const path of FEATURE_PAGES) {
       await page.goto(path)
-      const setup = page.locator('#nd-page h2').filter({ hasText: /^Setup$/ })
+      const setup = page.locator('#nd-page h2').filter({ hasText: /^(Setup|What it needs)$/ })
       await expect(setup, path).toHaveCount(1)
       const setupLinks = await setup.evaluate((heading) => {
         const hrefs: string[] = []

@@ -1,10 +1,11 @@
 ---
 title: Email setup
+seoTitle: Set Up Email for LibreChat (Mailgun or SMTP)
 icon: Mail
 description: Configure Mailgun or an SMTP server so LibreChat can send password reset and email verification messages.
 ---
 
-Email is used for password reset links, new account verification, and email address changes. What users see is described on the [Password Reset](/docs/features/password_reset) and [Authentication](/docs/features/authentication) feature pages.
+Email is used for password reset links, new account verification, and email address changes. For what users see, see [Reset a forgotten password](/docs/user_guides/getting_started#reset-a-forgotten-password) and [Authentication](/docs/features/authentication).
 
 ## General setup
 
@@ -18,10 +19,12 @@ These variables are used by both Mailgun and SMTP:
 
 <OptionTable
   options={[
-    ['EMAIL_FROM', 'string', 'From email address. Required.','EMAIL_FROM=noreply@librechat.ai'],
-    ['EMAIL_FROM_NAME', 'string', 'From name (defaults to APP_TITLE if not set).','EMAIL_FROM_NAME=LibreChat'],
+    ['EMAIL_FROM', 'string', 'Sender email address only (put the visible name in EMAIL_FROM_NAME). Required.','EMAIL_FROM=noreply@librechat.ai'],
+    ['EMAIL_FROM_NAME', 'string', 'Visible sender name (defaults to APP_TITLE if not set).','EMAIL_FROM_NAME=LibreChat'],
   ]}
 />
+
+Put only the email address in `EMAIL_FROM`, and put the visible display name in `EMAIL_FROM_NAME` (when `EMAIL_FROM_NAME` is unset, LibreChat uses `APP_TITLE`). In releases after v0.9.0-rc1, `Name <address>` in `EMAIL_FROM` still sends, while a malformed value (such as extra words after the address, or quotation marks that are part of the value) is refused. Mailgun settings are unchanged.
 
 ### Mailgun Configuration (Recommended)
 
@@ -52,7 +55,7 @@ For more info about supported email services: https://nodemailer.com/smtp/well-k
 
 **Advanced Configuration**
 
-If you want to use a generic SMTP service or need advanced configuration for one of the predefined providers, configure these variables as well:
+If you want to use a generic SMTP service or need advanced configuration for one of the predefined providers, configure these variables as well. When `EMAIL_SERVICE` is set, it takes precedence and `EMAIL_HOST` and `EMAIL_PORT` are ignored. Set both `EMAIL_USERNAME` and `EMAIL_PASSWORD` for authenticated SMTP, or omit both for unauthenticated SMTP.
 
 <OptionTable
   options={[
@@ -64,9 +67,16 @@ If you want to use a generic SMTP service or need advanced configuration for one
   ]}
 />
 
+In releases after v0.9.0-rc1:
+
+- When `EMAIL_SERVICE` uses a preset that relies on STARTTLS (for example `SendGrid`, `Outlook365`, or `iCloud`), the mail server must offer STARTTLS even when `EMAIL_ENCRYPTION` is not set; otherwise nothing is sent. Setting `EMAIL_ALLOW_SELFSIGNED=true` does not change that. Using `EMAIL_HOST` without `EMAIL_ENCRYPTION` works as before.
+- The `OpenMailBox`, `Tutanota`, and `Zimbra` presets are no longer included in Nodemailer; configure them with `EMAIL_HOST` instead. The `GoDaddy`, `BOL`, `Runbox`, and `GMX` presets use different servers or ports than before.
+
 <Callout type="warning" title="Warning">
-If `ALLOW_PASSWORD_RESET=true` and neither Mailgun nor SMTP is configured, LibreChat shows the reset link directly on the page instead of emailing it, so anyone who knows a user's email address can reset that user's password. Configure email before enabling password reset. Email is also what sends verification links to new accounts; see [Authentication](/docs/configuration/authentication#email-verification-and-password-reset).
+Password reset requires working Mailgun or SMTP delivery in addition to `ALLOW_PASSWORD_RESET=true`. The page never displays the reset link. Missing accounts, missing email configuration, and delivery failures receive the same generic acknowledgment; a successful acknowledgment does not confirm that an email was sent. Email also sends verification links to new accounts; see [Authentication](/docs/configuration/authentication#email-verification-and-password-reset).
 </Callout>
+
+With email configured and `ALLOW_UNVERIFIED_EMAIL_LOGIN` not set to `true`, a new user cannot sign in until they open the verification link and confirm their address. Verification links expire after 15 minutes. After registration, users see **Check your email**. If they try to sign in before confirming their address, they see "Verify your email to sign in." They can select **Resend email** to request a new link, which invalidates the earlier one. If delivery is not working, nobody can activate a new account, so test it before turning that setting off.
 
 ## Setup with Mailgun
 
@@ -123,7 +133,7 @@ To set up a custom mail server, follow these steps:
     ['EMAIL_HOST', 'string', 'Hostname to connect to', 'EMAIL_HOST=mail.example.com'],
     ['EMAIL_PORT', 'integer', 'Port to connect to','EMAIL_PORT=25'],
     ['EMAIL_ENCRYPTION', 'string', 'Encryption type','EMAIL_ENCRYPTION=starttls'],
-    ['EMAIL_USERNAME', 'string', 'Your email username','EMAIL_USERNAME=usernale@example.com'],
+    ['EMAIL_USERNAME', 'string', 'Your email username','EMAIL_USERNAME=username@example.com'],
     ['EMAIL_PASSWORD', 'string', 'Your app password','EMAIL_PASSWORD=password'],
     ['EMAIL_FROM', 'string', 'Email address for the from field','EMAIL_FROM=noreply@librechat.ai'],
     ['EMAIL_FROM_NAME', 'string', 'Name that will appear in the "from" field','EMAIL_FROM_NAME=LibreChat'],
@@ -203,6 +213,19 @@ EMAIL_FROM_NAME=LibreChat
 ALLOW_PASSWORD_RESET=true
 ```
 
+## Password reset
+
+<span id="resetting-a-password" className="scroll-m-28" />
+<span id="limits" className="scroll-m-28" />
+<span id="setup" className="scroll-m-28" />
+
+Password reset lets local-account users choose a new password through an emailed link without asking an administrator. It is off by default (`ALLOW_PASSWORD_RESET=true` to enable) and requires working Mailgun or SMTP delivery. See [Reset a forgotten password](/docs/user_guides/getting_started#reset-a-forgotten-password) for the user steps.
+
+- **Link lifetime and sessions:** Each reset link stays valid for 15 minutes, and requesting a new link invalidates the earlier one. A successful reset signs the account out of every other session, revokes its tokens and pending email-change links, removes enrolled passkeys, and sends a confirmation email when email is configured.
+- **Local accounts and domains:** Password reset applies to local accounts only; OpenID, SAML, LDAP, and social accounts [keep using their provider](/docs/configuration/authentication#local-accounts-only). When [`registration.allowedDomains`](/docs/configuration/librechat_yaml/object_structure/registration#alloweddomains) is set, addresses outside those domains cannot request a reset.
+- **Rate limits:** Reset requests are rate limited per IP (2 every 2 minutes by default), and link submissions are limited separately. See [Password reset and email verification rate limiting](/docs/configuration/mod_system#password-reset-and-email-verification-rate-limiting).
+- **Generic acknowledgment:** The page never displays reset credentials. Unknown accounts, missing email configuration, and delivery failures all receive the same generic acknowledgment so the screen never confirms whether an email was sent.
+
 ## Email Address Change
 
 Users with a local (email and password) account can change their registered email address themselves from **Settings > Account**. The feature is on by default and needs working email delivery (Mailgun or SMTP, configured above): without it, the option is hidden.
@@ -211,7 +234,7 @@ Users with a local (email and password) account can change their registered emai
 
 1. In **Settings > Account**, next to **Email address**, the user selects **Change**.
 2. In the **Change email address** dialog, they enter the **New email address** and their **Current password**, then select **Send verification link**.
-3. LibreChat first sends a security notice ("Email change requested") to the current address, with the requested address and the request IP. It sends this before checking the password, so the account owner hears about every attempt, including rejected ones. If the request passes the checks below, a verification link goes to the new address.
+3. After basic request checks pass, LibreChat sends a security notice ("Email change requested") to the current address, with the requested address and the request IP. It sends this before checking the password, allowed domains, or whether the new address is already in use, so the account owner hears about rejected attempts too. If the request passes those checks, a verification link goes to the new address.
 4. The address changes only when the link is opened. Both the old and new addresses then receive a "Your email address was changed" notice, and the new address is marked as verified.
 
 The request is rejected when the password is wrong, the new address equals the current one, the new address already belongs to another account, or its domain is not in [`registration.allowedDomains`](/docs/configuration/librechat_yaml/object_structure/registration#alloweddomains). Accounts that sign in through OAuth, OpenID Connect, SAML, or LDAP cannot use this flow.
@@ -239,7 +262,7 @@ emailChange:
   tokenTTLSeconds: 900 # 60 to 86400, default 900 (15 minutes)
 ```
 
-Each field falls back independently: `enabled` to `ALLOW_EMAIL_CHANGE` and then `true`; `tokenTTLSeconds` to `900`. Rate limits for requesting a change and for opening links are set under [`rateLimits.emailChange` and `rateLimits.emailChangeConfirm`](/docs/configuration/librechat_yaml/object_structure/config#ratelimits), or with the matching [environment variables](/docs/configuration/dotenv#email-change-rate-limiting).
+Each field falls back independently: `enabled` to `ALLOW_EMAIL_CHANGE` and then `true`; `tokenTTLSeconds` to `900`. Rate limits for requesting a change and for opening links can be set with the matching [environment variables](/docs/configuration/dotenv#email-change-rate-limiting), or, in releases after v0.9.0-rc1, under [`rateLimits.emailChange` and `rateLimits.emailChangeConfirm`](/docs/configuration/librechat_yaml/object_structure/config#ratelimits).
 
 <Callout type="warning" title="Multi-node rollouts">
 Set `ALLOW_EMAIL_CHANGE=false` (or `emailChange.enabled: false`) until every node runs a version that includes this feature. Older nodes issue and accept password reset links that are not bound to an address, so a link held by the previous owner of an address could outlive the change and reset the renamed account.
@@ -261,8 +284,17 @@ Set `ALLOW_EMAIL_CHANGE=false` (or `emailChange.enabled: false`) until every nod
 3. **Gmail App Password**: For Gmail, you must use an app-specific password, not your regular password
 4. **Self-signed Certificates**: If your mail server uses self-signed certificates, set `EMAIL_ALLOW_SELFSIGNED=true`
 
+In releases after v0.9.0-rc1, LibreChat logs one of the following lines when SMTP delivery fails:
+
+| Log line | What it means | What to do |
+| --- | --- | --- |
+| `[sendEmail] ETLS: SMTP could not start TLS. Check that the server supports STARTTLS and has a valid certificate.` | The connection required STARTTLS (through `EMAIL_ENCRYPTION=starttls` or an `EMAIL_SERVICE` preset that requires STARTTLS), and the mail server did not complete TLS negotiation. | Confirm the server offers STARTTLS on the configured port and presents a valid certificate. If your server cannot use STARTTLS, configure it with `EMAIL_HOST` instead of a STARTTLS preset. |
+| `[sendEmail] EENVELOPE: Check the sender and recipient. Put only the email address in EMAIL_FROM and the display name in EMAIL_FROM_NAME.` | The sender or recipient address could not be parsed into a single valid email address before sending. | Set `EMAIL_FROM` to only the email address (no extra text or literal quotes) and put the visible name in `EMAIL_FROM_NAME`. |
+| `[sendEmail] EENVELOPE: The SMTP server refused the message. Check the sender, recipient and relay permissions.` | The mail server connected but rejected the sender, recipient, or relay request with an SMTP error code. | Verify that `EMAIL_FROM` is allowed to send through the account, the recipient address is valid, and the account has relay permission on the mail server. |
+| `[sendEmail] ESOCKET: SMTP connection failed. Check the server, port, TLS settings and certificate.` | LibreChat could not establish or complete the network or TLS connection to the mail server. | Check `EMAIL_HOST` (or `EMAIL_SERVICE`), `EMAIL_PORT`, `EMAIL_ENCRYPTION`, `EMAIL_ENCRYPTION_HOSTNAME`, firewall rules, and certificate validity. |
+
 ### General Issues
 
 1. **No Emails Sent**: Check the LibreChat logs for error messages
-2. **Unsecured Password Reset**: This occurs when neither Mailgun nor SMTP is properly configured
+2. **Password Reset Sends No Email**: When neither Mailgun nor SMTP is configured, or delivery fails, LibreChat sends and shows no reset link and returns the same generic confirmation. Verify your Mailgun or SMTP settings and check the server logs for delivery errors.
 3. **From Address Issues**: Ensure the `EMAIL_FROM` address is valid and authorized to send from your mail service

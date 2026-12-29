@@ -1,72 +1,59 @@
 ---
 title: Import and Export Conversations
+seoTitle: Import ChatGPT and Claude Chats into LibreChat
 icon: Import
-description: Bring your chat history into LibreChat from ChatGPT, Claude, ChatbotUI v1, or another LibreChat instance, and export a conversation as Markdown, text, JSON, CSV, or an image.
+description: Import JSON or ZIP exports from ChatGPT, Claude and Grok into LibreChat, move chats between instances, or export a chat as Markdown, JSON, CSV or an image.
 ---
 
-You can import conversations exported from ChatGPT, Claude, and [ChatbotUI v1](https://github.com/mckaywrigley/chatbot-ui/tree/b865b0555f53957e96727bc0bbb369c9eaecd83b?tab=readme-ov-file#legacy-code), as well as a conversation exported from LibreChat as JSON. Imported chats show up in your history like any other. Export works one conversation at a time.
+import { BookOpen, Share2, SlidersHorizontal } from 'lucide-react'
 
-## Get the export file
-
-<Tabs items={["ChatGPT", "Claude", "ChatbotUI v1", "LibreChat"]}>
-<Tabs.Tab>
-
-Request an export from ChatGPT ([OpenAI's instructions](https://help.openai.com/en/articles/7260999-how-do-i-export-my-chatgpt-history-and-data)). You get an email with a link to a zip file. Unzip it and use the `conversations.json` inside.
-
-</Tabs.Tab>
-<Tabs.Tab>
-
-Request an export from Claude ([Anthropic's instructions](https://support.claude.com/en/articles/9450526-how-can-i-export-my-claude-data)). You get an email with a link to the archive. Unzip it and use the `conversations.json` inside. Claude's thinking blocks are imported along with the text.
-
-</Tabs.Tab>
-<Tabs.Tab>
-
-Export your conversations from ChatbotUI v1 and use the JSON file it produces as is.
-
-</Tabs.Tab>
-<Tabs.Tab>
-
-Export the conversation as `json` (see [Export a conversation](#export-a-conversation) below). This is how you move a conversation from one LibreChat instance to another.
-
-</Tabs.Tab>
-</Tabs>
-
-## Import the file
-
-Go to **Settings** > **Data & Privacy**, select **Import** next to "Import conversations from a JSON file", and choose the file. The picker only accepts `.json`, so unzip ChatGPT and Claude archives first. The button shows "Importing" while it works, and "Conversations imported successfully" appears when it's done.
+Import conversations into your chat history from ChatGPT, Claude, Grok, Chatbot UI v1, or another LibreChat instance, or export and print individual conversations from LibreChat.
 
 <ThemeImage
-  light="/images/features/import_convos/import-settings-light.png"
-  dark="/images/features/import_convos/import-settings-dark.png"
-  alt="Settings open on the Data & Privacy tab, with the Import conversations row and its Import button"
+  light="/images/user_guides/settings/data-import-preview-light.webp"
+  dark="/images/user_guides/settings/data-import-preview-dark.webp"
+  alt="Import conversations preview showing two Claude conversations with Cancel and Import buttons"
 />
 
-LibreChat works out the format from the file's contents, not its name. If it doesn't recognize the file, you get "Unsupported import type".
+<span id="import-the-file" className="scroll-m-28" />
+<span id="import-from-a-script" className="scroll-m-28" />
+<span id="export-a-conversation" className="scroll-m-28" />
 
-A LibreChat import doesn't bring over the conversation's saved code approval mode (including **Full access**) or its unread state. The imported chat uses your own current approval preference and the deployment's policy.
+## What you can do with it
 
-### Limits
+- **[Import from ChatGPT, Claude, Grok, Chatbot UI v1, or LibreChat](/docs/user_guides/settings#import-conversations):** Upload a JSON or ZIP export under **Settings > Data controls > Import conversations**, preview the count, and run imports in the background (with ChatGPT multipart ZIPs and Claude thinking blocks supported).
+- **[Import from a script](/docs/configuration/librechat_yaml/object_structure/conversation_imports#import-from-a-script):** Automate JSON or ZIP imports through background import jobs (`/api/convos/import/jobs`) or single-request JSON imports (`/api/convos/import`) using a user access token.
+- **[Export a single conversation](/docs/user_guides/sharing_and_organizing#export-a-conversation):** Save an open chat from **Chat options > Export** as Markdown (`.md`, default), text (`.txt`), re-importable JSON (`.json`, sequential or recursive), CSV (`.csv`), or PNG screenshot.
+- **[Print or save as PDF](/docs/user_guides/sharing_and_organizing#print-a-chat-or-save-it-as-a-pdf):** Use browser print (`Ctrl+P` / `Cmd+P`) on a chat or shared link to print the active branch in light theme with full code and messages.
 
-- The file can be up to 250 MiB unless your admin set a different limit. Larger files are rejected before upload.
-- A single conversation or message can't be bigger than about 16 MB, which is a database limit.
-- Imports are rate-limited per user and per IP, so importing many files in a row can be refused for a while.
+## Good to know
 
-## Export a conversation
+Upload a ChatGPT ZIP first if you want attachments (importing `conversations.json` first causes a later ZIP upload to skip those conversations without adding attachments), and identical chats already imported are skipped. Imported LibreChat chats use your current code approval preference and deployment policy rather than carrying over the old mode or unread state. Default limits allow 250 MiB uploads, 64 MiB standalone JSON or uncompressed ZIP entries, 4 GiB uncompressed ZIPs, ~16 MB per conversation or message, and one import at a time; there is no bulk export of all conversations at once.
 
-Open the conversation, open the **Chat options** menu (the `...` button in the header, or the header menu on small screens), and select **Export**. Choose a file name and a type, then select **Export**.
+## What it needs
 
-| Type | What you get |
-| --- | --- |
-| `markdown` (.md) | A readable transcript. This is the default. |
-| `text` (.txt) | A plain-text transcript. |
-| `json` (.json) | The full message data. This is the format LibreChat can import again. |
-| `csv` (.csv) | One row per message. |
-| `screenshot` (.png) | An image of the conversation as it appears on screen. |
+Import and export work **out of the box** with no setup. Administrators can adjust file, depth, complexity, MIME, preview, and concurrency limits under [`conversationImports`](/docs/configuration/librechat_yaml/object_structure/conversation_imports), and configure `CONVERSATION_IMPORT_MAX_FILE_SIZE_BYTES` and `IMPORT_*` rate limits in [`.env`](/docs/configuration/dotenv#conversation-import).
 
-**Export all message branches** works for `json` and `csv`; the other types export only the branch you're viewing. **Include endpoint options** adds the model and its settings, and isn't available for `csv` or `screenshot`. For `json` you can also choose **Recursive** (messages nested under their parent) or sequential.
+## Next steps
 
-There's no export of all your conversations at once, and a new chat or a search result has nothing to export, so the menu doesn't appear there.
-
-## Setup
-
-Import and export work for every user without setup. Admins can change the import size limit with `CONVERSATION_IMPORT_MAX_FILE_SIZE_BYTES` and the rate limits with the `IMPORT_*` variables; see the [.env reference](/docs/configuration/dotenv#conversation-import).
+<Cards num={3}>
+  <Card title="Import conversations" href="/docs/user_guides/settings#import-conversations" icon={<BookOpen />} arrow>
+    Step-by-step guide to importing exports in Settings
+  </Card>
+  <Card
+    title="Export and print chats"
+    href="/docs/user_guides/sharing_and_organizing#export-a-conversation"
+    icon={<Share2 />}
+    arrow
+  >
+    Export formats, branch options, and printing to PDF
+  </Card>
+  <Card
+    title="Import limits & script API"
+    href="/docs/configuration/librechat_yaml/object_structure/conversation_imports"
+    icon={<SlidersHorizontal />}
+    arrow
+  >
+    Limits, attachment MIME types, and script endpoints
+  </Card>
+</Cards>

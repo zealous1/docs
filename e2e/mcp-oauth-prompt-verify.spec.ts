@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test'
+import { test, expect } from './fixtures'
 
 const PAGE = '/docs/configuration/librechat_yaml/object_structure/mcp_servers'
 
@@ -11,8 +11,10 @@ test.describe('MCP OAuth sign-in timing docs', () => {
     await expect(main.locator('[id="oauthprompt"]')).toHaveCount(1)
     await expect(main.locator('[id="oauthtoolcatalog"]')).toHaveCount(1)
     await expect(main).toContainText('the sign-in prompt appears when the conversation turn starts')
-    await expect(main).toContainText('The prompt appears when the agent first calls one of the')
-    await expect(main).toContainText('Without one, the server keeps the turn-start prompt')
+    await expect(main).toContainText('the first call to one of them asks for the sign-in')
+    await expect(main).toContainText(
+      'Otherwise the agent gets a single tool that asks the user to sign in',
+    )
     await expect(main).toContainText('fails config validation instead of being ignored')
     const admin = main.getByRole('link', { name: 'admin configuration overrides', exact: true })
     await expect(admin).toHaveAttribute(
@@ -30,9 +32,12 @@ test.describe('MCP OAuth sign-in timing docs', () => {
     await expect(catalogLink).toHaveAttribute('href', /#oauthtoolcatalog$/)
 
     const deferred = section.getByRole('link', { name: 'deferred', exact: true }).first()
-    await expect(deferred).toHaveAttribute('href', /\/docs\/features\/agents#deferred-tools$/)
+    await expect(deferred).toHaveAttribute(
+      'href',
+      /\/docs\/configuration\/librechat_yaml\/object_structure\/agents#defaultdeferloading$/,
+    )
     await deferred.click()
-    await expect(page.locator('[id="deferred-tools"]')).toHaveCount(1)
+    await expect(page.locator('[id="defaultdeferloading"]')).toHaveCount(1)
 
     await page.goto(PAGE)
     const capability = page

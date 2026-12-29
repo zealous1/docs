@@ -1,71 +1,55 @@
 ---
 title: Scheduled Chats
+seoTitle: 'Scheduled Chats: Run a LibreChat Agent on a Schedule'
 icon: CalendarClock
-description: Have a saved agent start a new chat with your prompt on a recurring schedule, such as every weekday at 9:00.
+description: Run a saved LibreChat agent automatically on a timer or one-time date, what limits apply, and how administrators enable Scheduled Chats.
 ---
 
-A scheduled chat sends a fixed prompt to one of your saved agents on a timer. Each run starts a new conversation, so you come back to a finished answer: a morning news briefing, a weekly report, a reminder that checks something for you.
+import { BookOpen, Bot, SlidersHorizontal } from 'lucide-react'
 
-Scheduled Chats are experimental, and an admin has to turn them on.
+Scheduled Chats send a fixed prompt to a saved agent on a timer so a finished answer waits in your sidebar. Each run starts a new chat by default, or continues one chosen chat when fixed-chat schedules are enabled.
 
-## Create a schedule
+<ThemeImage
+  light="/images/user_guides/automations/automations-panel-menu-light.webp"
+  dark="/images/user_guides/automations/automations-panel-menu-dark.webp"
+  alt="Automations side panel listing active and paused schedules with an open More options menu"
+/>
 
-<Steps>
-  <Step>
-    Open **Scheduled chats** from the side panel and click **New schedule**.
-  </Step>
-  <Step>
-    Give it a name and write the prompt. The prompt is sent as plain text; composer variables are not filled in.
-  </Step>
-  <Step>
-    Pick the agent. You need view and use access to it, and it has to be a saved agent.
-  </Step>
-  <Step>
-    Choose the **Frequency**, the **Time zone**, and, if you use Chat Projects, the project that new chats go into. Save.
-  </Step>
-</Steps>
+## What you can do with it
 
-### Frequency
+- **[Create repeating or one-time schedules](/docs/user_guides/automations#create-a-schedule):** Pick hourly, daily, weekdays, weekly, custom cron, or (after v0.9.0-rc1) one-time runs and a **Last day**.
+- **[Let an agent schedule runs](/docs/user_guides/automations#let-an-agent-create-schedules-from-a-chat):** After v0.9.0-rc1, ask an agent with **Schedules** enabled to create, list, or cancel schedules.
+- **[Manage and test runs](/docs/user_guides/automations#manage-your-automations):** Pause, edit, delete, or trigger **Run now**, and review outcomes in [**Activity**](/docs/user_guides/automations#see-what-your-automations-did).
+- **[Handle approvals and MCP tools](/docs/user_guides/automations#when-a-run-needs-you):** Resume paused approvals, authorize unattended MCP tools, and store a [background sign-in](/docs/user_guides/automations#background-sign-in).
+- **[Automate from external events](/docs/user_guides/event_triggers#start-an-agent-when-something-happens):** Trigger agents from GitHub, Linear, or webhooks alongside schedules in **Automations**.
 
-- **Hourly**: at a chosen minute past the hour.
-- **Daily**: at one time of day.
-- **Weekdays**: at one time, Monday to Friday.
-- **Weekly**: on the days you tick, at one time. Pick at least one day.
-- **Custom**: a five-field cron expression (minute, hour, day of month, month, day of week). The dialog shows the next few run times as you type. `0 9,17 * * 1-5` runs at 9:00 and 17:00 on weekdays; `0 9 1 * *` runs at 9:00 on the first of each month. Seconds and year fields are not supported.
+## Good to know
 
-Runs must be at least an hour apart unless your admin allows a shorter gap, and that applies to custom cron too: `*/15 * * * *` is rejected at the default setting.
+<Callout type="info" title="Experimental and unattended">
+  Scheduled runs act as you using your access, connected accounts, and balance while nobody is watching. One run per schedule executes at a time, and repeated failures pause the schedule automatically.
+</Callout>
 
-### Time zone
+Schedules require a saved agent and default to at least 60 minutes between runs. Fixed-chat schedules cannot change their chat after saving.
 
-New schedules start in your browser's time zone; your browser zone and UTC are pinned at the top of the list. Times follow the schedule's zone, not wherever you happen to be, and daylight saving is handled: a time that does not exist on the change day runs at the first valid moment, and a time that occurs twice runs once.
+## What it needs
 
-Times are displayed in your 12- or 24-hour clock format and weeks start on the day set in [Settings](/docs/features/settings#general). That only changes how they look, not when they run.
+Scheduled Chats are **off by default**. Administrators enable [`interface.schedules`](/docs/configuration/librechat_yaml/object_structure/interface#schedules), set limits, and configure Redis streams (plus a durable checkpointer for pauses) across replicas. See [Scheduled Chats configuration](/docs/configuration/scheduled_chats), [`endpoints.agents.schedule`](/docs/configuration/librechat_yaml/object_structure/agents#schedule), and [Background sign-in](/docs/configuration/authentication/OAuth2-OIDC/background-sign-in).
 
-## Manage schedules
+## Next steps
 
-Each schedule card shows when it runs next, how the last run went, and a link to the latest conversation. From a card you can edit, enable or pause, **Run now**, or delete it. **Run now** starts one run even when the schedule is paused, without turning future runs back on. The panel also shows how many of your allowed schedules you have used.
-
-If a run stops to ask you a question or to get approval for a tool call, its status shows **Needs approval**. Open the conversation to answer, and the run carries on.
-
-## When a run does not happen
-
-Only one run of a schedule happens at a time. A run is **Skipped** if the previous one is still going or if your balance is too low.
-
-Before each run, LibreChat checks the agent's MCP servers, including those used by its subagents. If one is unreachable, needs you to sign in again, or you have lost permission to it, the run does not start. Use **Open agent to reconnect MCPs** on the schedule to fix it. You can still edit a schedule while it is blocked like this.
-
-A schedule disables itself, with the reason on its card, when:
-
-- it fails several runs in a row,
-- its agent is deleted, invalid, or you lose access to it, or you lose permission to use agents,
-- your balance runs out,
-- a required project is missing or was deleted.
-
-Fix the cause and switch the schedule back on.
-
-### Authorizing MCP tools for unattended runs
-
-Some deployments require you to authorize MCP access before a schedule can use those tools without you. In that case the schedule editor has a **Scheduled MCP authorization** section: set the **Authorization lifetime (hours)** and click **Confirm authorization**. The card shows **Authorized** with the exact expiry time. The authorization covers only that agent and the listed resources, expires on its deadline, and is cleared if you change the agent, the schedule, or the resources; you then confirm again. **Revoke authorization** withdraws it at any time.
-
-## Setup
-
-Scheduled Chats are off by default. An admin enables them, sets limits such as schedules per user and the minimum interval, and meets the Redis requirements for multi-replica deployments; see [Scheduled Chats configuration](/docs/configuration/scheduled_chats).
+<Cards num={3}>
+  <Card title="Automations guide" href="/docs/user_guides/automations" icon={<BookOpen />} arrow>
+    Step-by-step walkthrough with screenshots
+  </Card>
+  <Card
+    title="Scheduled Chats configuration"
+    href="/docs/configuration/scheduled_chats"
+    icon={<SlidersHorizontal />}
+    arrow
+  >
+    Limits, missed runs, MCP access and Redis setup
+  </Card>
+  <Card title="Agents" href="/docs/features/agents" icon={<Bot />} arrow>
+    Build the saved agents your schedules run
+  </Card>
+</Cards>

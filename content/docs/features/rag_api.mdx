@@ -1,49 +1,57 @@
 ---
 title: RAG API (Chat with Files)
+seoTitle: Chat with Files in LibreChat (RAG File Search)
 icon: Brain
-description: Upload documents and let the model search them for the passages that answer your question.
+description: Upload documents to LibreChat and let the model search them for the passages that answer your question, in a regular chat or through an agent's file search.
 ---
 
-File search lets you upload documents and ask questions about them without pasting their contents into the chat. LibreChat sends each file to the RAG API, which splits it into chunks and indexes them; when you ask something, the model searches that index and answers from the passages it finds.
+import { BookOpen, FileText, SlidersHorizontal } from 'lucide-react'
 
-Reach for it when a document is too long to read in full every turn, or when you want answers across several files at once.
-
-## Upload a file for search
-
-Click **+** in the [message composer](/docs/features/composer) to open the palette, expand **More upload options**, then choose **Upload for File Search** and pick your files. Searching the palette for it works too. Uploading this way also switches on **File Search** for the chat. Large files can take a moment to index; the upload finishes once indexing is done.
+File search lets you upload documents and ask questions about them without pasting their full text into every message. LibreChat sends each file to the RAG API to chunk and index; when you ask a question, the model searches that index and answers from the matching passages.
 
 <ThemeImage
-  light="/images/features/rag_api/upload-for-file-search-light.png"
-  dark="/images/features/rag_api/upload-for-file-search-dark.png"
-  alt="The Attach and tools palette open from the message box, with the Upload for File Search option highlighted"
+  light="/images/user_guides/files/attach-menu-light.webp"
+  dark="/images/user_guides/files/attach-menu-dark.webp"
+  alt="The Attach and tools palette open from the message box, with From local computer and Upload for file search shown under Attach"
 />
 
-Once the conversation has indexed files, the model gets a `file_search` tool. It decides when to call it: a question about the document triggers a search, small talk does not. The reply shows a "Searching your files" step while it runs, and when citations are enabled the passages it used appear under **Sources** with the file name, so you can open the document and check.
+## What you can do with it
 
-## How search works
+- **[Upload documents for search](/docs/user_guides/files#more-upload-options):** Choose **Upload for file search** under **More upload options** in the composer to index files and turn on **File search**.
+- **[Search passages with citations](/docs/user_guides/files#more-upload-options):** Let the model call `file_search` on demand, retrieving up to 5 chunks per file (10 overall) and showing passages under **Sources** when citations are enabled.
+- **[Reuse indexed files](/docs/user_guides/files#file-search-status):** Reattach already-indexed files from **Your files** without re-uploading, and check **Indexed** or **Not indexed** status in the File library.
+- **[Build an agent knowledge base](/docs/user_guides/agent_tools#add-files-for-file-search):** Attach files under **File search** on a saved agent so everyone chatting with it can search them without uploading.
 
-When the model calls `file_search`, it writes a search query. LibreChat asks the RAG API for the 5 closest chunks in each attached file and keeps the 10 closest overall. Those chunks go back to the model with their file name and a relevance score, and the model answers from them.
+## Good to know
 
-Retrieval finds passages that are close in meaning to the query, so it is good at looking up specific facts in large documents. For questions that need the whole document at once, such as a summary, Upload as Text usually does better.
+File search works best for finding specific facts across long documents or many files; use [**Upload as text**](/docs/features/upload_as_text) when the model needs to read a short document in full (the RAG API also extracts text for Upload as text when the built-in parser cannot).
 
-Deleting a file in LibreChat also removes its vectors from the RAG API.
+Files uploaded while a retired Assistants endpoint was active stay in OpenAI storage and cannot be attached to other endpoints. Deleting a file removes its vectors once an administrator finishes [file-deletion setup](/docs/configuration/librechat_yaml/object_structure/file_config#retained-file-and-vector-cleanup).
 
-## Reuse files you already uploaded
+## What it needs
 
-Indexed files stay in your account. Open the palette and look under **Your files** to attach one to a new message or conversation without uploading it again.
+Requires the RAG API (`RAG_API_URL`) backed by a vector database (PostgreSQL with `pgvector` in the default Docker setup, or [MongoDB Atlas Vector Search](/docs/configuration/rag_api#mongodb-atlas-vector-search)), the `file_search` agent capability (**on by default**), and the File Search role permission ([`interface.fileSearch`](/docs/configuration/librechat_yaml/object_structure/interface#filesearch)). See [RAG API configuration](/docs/configuration/rag_api).
 
-Files uploaded while an Assistants endpoint was active are stored with OpenAI, not indexed by the RAG API, and cannot be attached to other endpoints.
+## Next steps
 
-## File search in agents
-
-For an agent, turn on [**File Search**](/docs/features/agents#file-search) in the Agent Builder and upload files there. They become the agent's knowledge base: everyone who chats with the agent can have it search those files, without uploading anything themselves. The agent has to be saved before you can add files to it.
-
-## File search or upload as text
-
-[**Upload as Text**](/docs/features/upload_as_text) sits in the same menu. It extracts the file's text and puts all of it into the conversation, which works for short documents where the model should read every word. File search only sends the passages that match each query, so it scales to long documents and many files, but the model never sees the parts it did not retrieve.
-
-The RAG API also serves Upload as Text, as the text extractor for file types the built-in parser cannot read. See [how the text is extracted](/docs/features/upload_as_text#how-the-text-is-extracted).
-
-## Setup
-
-File search needs the RAG API service and a vector database. That database is PostgreSQL with pgvector, used only by the RAG API and separate from the MongoDB database LibreChat always requires, so you only need PostgreSQL if you want file search. The default Docker setup includes both; an admin sets the embeddings provider and, for other installs, `RAG_API_URL`. See [RAG API configuration](/docs/configuration/rag_api), and the [RAG API repository](https://github.com/LibreChat-AI/rag-api) for the service's own endpoints and variables.
+<Cards num={3}>
+  <Card
+    title="Files and Images guide"
+    href="/docs/user_guides/files#more-upload-options"
+    icon={<BookOpen />}
+    arrow
+  >
+    Uploading for file search, File search status, and File library
+  </Card>
+  <Card title="Upload as Text" href="/docs/features/upload_as_text" icon={<FileText />} arrow>
+    Read whole short documents inline instead of searching chunks
+  </Card>
+  <Card
+    title="RAG API configuration"
+    href="/docs/configuration/rag_api"
+    icon={<SlidersHorizontal />}
+    arrow
+  >
+    Docker setup, embeddings providers, vector storage, and variables
+  </Card>
+</Cards>

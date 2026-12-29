@@ -1,11 +1,11 @@
 ---
 title: Variables de entorno
+seoTitle: Referencia de variables de entorno del archivo .env de LibreChat
 icon: Variable
 description: >-
-  Guía integral para configurar el entorno de su aplicación con el archivo
-  `.env`. Este documento es su recurso único para comprender y personalizar las
-  variables de entorno que determinarán el comportamiento de su aplicación en
-  diferentes contextos.
+  Referencia del archivo .env de LibreChat: servidor y puerto, base de datos,
+  credenciales, claves de proveedores de IA, inicio de sesión, registro, carga
+  de archivos y otras variables.
 ---
 
 Bienvenido a la guía completa para configurar el entorno de su aplicación con el archivo `.env`. Este documento es su recurso integral para comprender y personalizar las variables de entorno que definirán el comportamiento de su aplicación en diferentes contextos.
@@ -84,15 +84,27 @@ Los valores deben ser enteros seguros no negativos; los valores no válidos se i
 
 ### Trust proxy [#trust-proxy]
 
-Utilice la dirección que esté a una distancia máxima de n saltos de la aplicación Express.
-req.socket.remoteAddress es el primer salto, y el resto se buscan en el encabezado X-Forwarded-For de derecha a izquierda.
-Un valor de 0 significa que la primera dirección no confiable sería req.socket.remoteAddress, es decir, no hay un proxy inverso.
-El valor predeterminado de la variable de entorno `TRUST_PROXY` está establecido en `1`.
+<Callout type="warning" title="Cambio importante: el valor predeterminado ahora es 0">
+  Las versiones anteriores establecían `TRUST_PROXY` en `1` por defecto. Una implementación detrás de un proxy inverso que dependía de ese valor predeterminado ahora ve la dirección del proxy en cada solicitud, por lo que los límites de velocidad y los baneos por IP se aplican a todos los usuarios a la vez. Configure explícitamente el número de saltos después de restringir el acceso directo al puerto de la API.
+</Callout>
 
-Consulte [Express.js - trust proxy](https://expressjs.com/en/guide/behind-proxies.html) para obtener más información al respecto.
+`TRUST_PROXY` es el número de proxies inversos que están delante de LibreChat y en los que LibreChat puede confiar para determinar la dirección del cliente. El valor predeterminado es `0`: LibreChat utiliza la dirección del par del socket e ignora `X-Forwarded-For` y los encabezados reenviados relacionados. Establezca un número positivo de saltos solo cuando LibreChat se ejecute detrás de esa cantidad de proxies de confianza. Cualquier valor que no sea un número entero, incluido un valor vacío, se considera `0`.
+
+Al establecer un recuento de saltos (hop count), restringe el acceso directo al puerto de la API para que cada solicitud pase por el proxy, y haga que el proxy reemplace los encabezados de reenvío suministrados por el cliente en lugar de añadirlos. De lo contrario, un cliente puede elegir la dirección que utilizarán los límites de velocidad, los baneos y los registros.
+
+El despliegue de Nginx incluido (`deploy-compose.yml`) establece `TRUST_PROXY=1`, mantiene privado el puerto de la API y hace que Nginx reemplace los encabezados reenviados. El `docker-compose.yml` predeterminado publica directamente el puerto de la API y establece `TRUST_PROXY=0`; si colocas tu propio proxy inverso delante de él, primero cierra el puerto directo y, después, aumenta el valor mediante un override de Compose.
+
+Consulta [Express.js - trust proxy](https://expressjs.com/en/guide/behind-proxies.html) para ver cómo se evalúan los recuentos de saltos.
 
 <OptionTable
-  options={[['TRUST_PROXY', 'number', 'Especifica el número de saltos.', 'TRUST_PROXY=1']]}
+  options={[
+    [
+      'TRUST_PROXY',
+      'number',
+      'Número de saltos de proxy inverso de confianza. Valor predeterminado: 0 (se ignoran los encabezados reenviados).',
+      'TRUST_PROXY=0',
+    ],
+  ]}
 />
 
 ### Encabezado de inquilino de confianza (Trusted Tenant Header) [#trusted-tenant-header]
@@ -133,6 +145,12 @@ LibreChat utiliza `CREDS_KEY` y `CREDS_IV` para cifrar las credenciales compatib
       'string',
       'IV de 16 bytes (32 caracteres hexadecimales) para almacenar credenciales de forma segura.',
       'CREDS_IV=',
+    ],
+    [
+      'CREDS_KEY_PREVIOUS',
+      'string',
+      'El `CREDS_KEY` anterior (64 caracteres hexadecimales), que solo se establece mientras se rota `CREDS_KEY`. Las credenciales de Discord almacenadas y las interacciones de Discord en cola cifradas con él siguen siendo legibles, y los nuevos valores usan `CREDS_KEY`. Otras credenciales no tienen un lector de clave anterior. Consulta [Actualizar y rotar claves](/docs/features/agent_channels/discord/setup#upgrade-and-rotate-keys).',
+      '# CREDS_KEY_PREVIOUS=',
     ],
     [
       'LIBRECHAT_TEMP_CREDENTIALS_PATH',
@@ -279,8 +297,14 @@ Si está utilizando una base de datos en línea, el formato del URI es `mongodb+
     [
       'MONGO_MAX_IDLE_TIME_MS',
       'number',
-      'El número máximo de milisegundos que una conexión puede permanecer inactiva en el pool antes de ser eliminada y cerrada.',
+      'El número máximo de milisegundos que una conexión puede permanecer inactiva en el pool antes de ser eliminada y cerrada. Por defecto es 60000 (1 minuto) cuando no se establece, para que los balanceadores de carga, las puertas de enlace NAT y los cortafuegos no descarten silenciosamente las conexiones inactivas. Establezca 0 para desactivarlo. Un maxIdleTimeMS ya presente en MONGO_URI se conserva.',
       '# MONGO_MAX_IDLE_TIME_MS=',
+    ],
+    [
+      'MONGO_HEARTBEAT_FREQUENCY_MS',
+      'number',
+      'Con qué frecuencia, en milisegundos, el controlador envía un ping a cada servidor para detectar cambios de topología, como una elección de conjunto de réplicas. Usa el valor predeterminado del controlador de MongoDB (10000) cuando no se establece.',
+      '# MONGO_HEARTBEAT_FREQUENCY_MS=',
     ],
     [
       'MONGO_WAIT_QUEUE_TIMEOUT_MS',
@@ -332,7 +356,7 @@ Para configurar LibreChat para uso local o despliegue en un dominio personalizad
     [
       'DOMAIN_CLIENT',
       'string',
-      'Especifica el dominio del lado del cliente.',
+      'URL pública del cliente de LibreChat, incluido cualquier prefijo de ruta.',
       'DOMAIN_CLIENT=http://localhost:3080',
     ],
     [
@@ -362,9 +386,7 @@ Para configurar LibreChat para uso local o despliegue en un dominio personalizad
   ]}
 />
 
-Al implementar LibreChat en un dominio personalizado, reemplace `http://localhost:3080` con su URL implementada.
-
-- p. ej., `https://librechat.example.com`.
+Al desplegar LibreChat en un dominio personalizado, reemplace `http://localhost:3080` por su URL pública, por ejemplo `https://librechat.example.com`. Si [aloja LibreChat bajo un subruta](/docs/remote/nginx#hosting-librechat-under-a-subpath), inclúyala en `DOMAIN_CLIENT`, por ejemplo `DOMAIN_CLIENT=https://example.com/chat`.
 
 ### Evitar que los motores de búsqueda públicos indexen el sitio [#prevent-public-search-engines-indexing]
 
@@ -694,7 +716,7 @@ Utilice las variables estándar de Langfuse para un proyecto de observabilidad c
   ]}
 />
 
-En una implementación de inquilino único (single-tenant) sin las credenciales de entorno `LANGFUSE_PUBLIC_KEY` y `LANGFUSE_SECRET_KEY` completas, un administrador autorizado puede configurar una conexión cifrada en **Settings → Langfuse**. Las credenciales de entorno completas tienen prioridad y ocultan dicha configuración. Las implementaciones de tipo fanout utilizan la misma configuración para la conexión del inquilino cuando el fanout y la exportación de inquilino están habilitados.
+En un despliegue de inquilino único sin las credenciales de entorno `LANGFUSE_PUBLIC_KEY` y `LANGFUSE_SECRET_KEY` completas, un administrador autorizado puede configurar una conexión cifrada en **Configuración → Integraciones → Langfuse**. Las credenciales de entorno completas tienen prioridad y ocultan esa configuración. En los despliegues de fanout, se usa la misma configuración para la conexión del inquilino cuando el fanout y la exportación por inquilino están habilitados.
 
 `LANGFUSE_BASE_URL` es el canónico. `LANGFUSE_HOST` y `LANGFUSE_BASEURL` permanecen como alias de compatibilidad y se consultan en ese orden solo cuando la configuración canónica está ausente.
 
@@ -731,7 +753,7 @@ LibreChat puede emitir trazas de OpenTelemetry del backend para la visibilidad g
     [
       'OTEL_SERVICE_VERSION',
       'string',
-      'Versión del servicio reportada a OpenTelemetry. Se establece de forma predeterminada en la versión del paquete cuando no está configurada.',
+      'Versión del servicio reportada a OpenTelemetry. Si no está definida, usa BUILD_COMMIT como alternativa y, después, npm_package_version.',
       '# OTEL_SERVICE_VERSION=',
     ],
     [
@@ -1067,6 +1089,42 @@ Descomente `ENDPOINTS` para personalizar los endpoints disponibles en LibreChat.
   ]}
 />
 
+Los servidores MCP y sus solicitudes de OAuth siguen sus propias reglas para estas variables, incluido cuándo se aplica `NO_PROXY`. Consulta [Servidores MCP detrás de un proxy de salida](/docs/configuration/librechat_yaml/object_structure/mcp_settings#mcp-servers-behind-an-outbound-proxy).
+
+LibreChat utiliza `PROXY` para OpenID y otras descargas remotas de avatares por HTTPS, a menos que el host coincida con `NO_PROXY`. Las descargas a través del proxy se interrumpen por tiempo de espera después de 10 segundos.
+
+Cuando LibreChat resuelve localmente el nombre de host del avatar, bloquea las direcciones IP privadas y solicita al proxy que establezca un túnel hacia la dirección IP validada. Si la resolución DNS local falla, LibreChat envía el nombre de host al proxy, por lo que el proxy debe resolverlo y filtrar los destinos.
+
+#### URLs de proxy [#proxy-urls]
+
+`PROXY`, `HTTP_PROXY` y `HTTPS_PROXY` aceptan una URL como `http://proxy.example.com:3128` o `socks5://proxy-user:proxy-password@proxy.example.com:1080`.
+
+- **Protocolos:** `http://`, `https://`, `socks://` y `socks5://`.
+- **Inicio de sesión:** Colócalo en la URL. Codifica en URL los caracteres especiales del nombre de usuario y la contraseña (`@` como `%40`, `:` como `%3A`, `#` como `%23`, `/` como `%2F`) y escribe un `%` literal como `%25`.
+- **IPv6:** Escribe una dirección de proxy IPv6 entre corchetes, como en `socks5://[::1]:1080`.
+
+Los proveedores de modelos y los [servidores MCP](/docs/configuration/librechat_yaml/object_structure/mcp_settings#mcp-servers-behind-an-outbound-proxy) leen una URL de SOCKS de la misma manera, y sus tiempos de espera de solicitud también se aplican a través de un proxy SOCKS.
+
+<Callout type="warning" title="Actualizando: un % en el inicio de sesión de un proxy SOCKS">
+  El nombre de usuario y la contraseña de un proxy SOCKS ahora se decodifican mediante URL. Si uno de ellos, en `PROXY`, `HTTP_PROXY`, `HTTPS_PROXY` o en el `proxy` de un servidor MCP, contiene un `%` literal seguido de dos dígitos hexadecimales, escriba ese `%` como `%25`.
+</Callout>
+
+Algunas solicitudes no pueden usar un proxy SOCKS y necesitan uno HTTP o HTTPS. A través de SOCKS fallan, sin ningún respaldo a una conexión directa:
+
+- Amazon Bedrock
+- Listas de modelos obtenidas de un proveedor y consultas del esfuerzo de razonamiento de OpenRouter
+- Claves de firma de OpenID, utilizadas por [`OPENID_REUSE_TOKENS`](/docs/configuration/authentication/OAuth2-OIDC/token-reuse) y por los tokens OIDC de la [API de Agents](/docs/features/agents_api)
+- Direcciones de endpoints personalizados guardadas fuera de `librechat.yaml`, por ejemplo en el panel de administración
+- Conversión de voz a texto y de texto a voz
+- Mistral OCR
+- Edición de imágenes con las herramientas de imágenes de OpenAI y Flux
+- [Imágenes devueltas como URL](/docs/configuration/tools/openai_image_gen#servers-that-return-a-url) a las herramientas de imágenes de OpenAI, a menos que la URL esté en el origen de `IMAGE_GEN_OAI_BASEURL`
+- Acciones
+- Búsqueda web
+- Descargas de avatares por HTTPS
+
+Las acciones y la búsqueda web no leen `PROXY`, así que proporcione el proxy en `HTTP_PROXY` y `HTTPS_PROXY`. Los demás leen primero `PROXY`: si utiliza cualquiera de ellos, configúrelo con un proxy HTTP o HTTPS, o incluya el host en `NO_PROXY` para conectarse directamente a él.
+
 ### Endpoints conocidos - `librechat.yaml` [#known-endpoints---librechatyaml]
 
 - ver también: [Custom Endpoints & Configuration](/docs/configuration/librechat_yaml)
@@ -1342,7 +1400,12 @@ Siga estas instrucciones para configurar el [Google Endpoint](/docs/configuratio
       'ID del proyecto de Google Cloud para Vertex AI. Se verifica después de VERTEX_PROJECT_ID; GCLOUD_PROJECT y GOOGLE_PROJECT_ID se usan como alternativas adicionales, en ese orden.',
       '# GOOGLE_CLOUD_PROJECT=your-project-id',
     ],
-    ['GOOGLE_REVERSE_PROXY', 'string', 'URL del proxy inverso de Google.', 'GOOGLE_REVERSE_PROXY='],
+    [
+      'GOOGLE_REVERSE_PROXY',
+      'string',
+      'URL de proxy inverso de Google utilizada cuando endpoints.google.baseURL en librechat.yaml se omite o está vacío.',
+      'GOOGLE_REVERSE_PROXY=',
+    ],
     [
       'GOOGLE_AUTH_HEADER',
       'boolean',
@@ -1353,13 +1416,13 @@ Siga estas instrucciones para configurar el [Google Endpoint](/docs/configuratio
       'GOOGLE_MODELS',
       'string',
       'Modelos de Google Gemini API disponibles, separados por comas.',
-      'GOOGLE_MODELS=gemini-4-argon,gemini-3.8-flash,gemini-3.7-flash,gemini-3.6-flash,gemini-3.5-flash,gemini-3.5-flash-lite,gemini-3.1-pro-preview,gemini-3.1-pro-preview-customtools,gemini-3.1-flash-lite-preview,gemini-2.5-pro,gemini-2.5-flash,gemini-2.5-flash-lite,gemini-2.0-flash,gemini-2.0-flash-lite',
+      'GOOGLE_MODELS=gemini-4-neon,gemini-helium,gemini-4-hydrogen,gemini-4-argon,gemini-3.8-flash,gemini-3.7-flash,gemini-3.6-flash,gemini-3.5-flash,gemini-3.5-flash-lite,gemini-3.1-pro-preview,gemini-3.1-pro-preview-customtools,gemini-3.1-flash-lite-preview,gemini-2.5-pro,gemini-2.5-flash,gemini-2.5-flash-lite,gemini-2.0-flash,gemini-2.0-flash-lite',
     ],
     [
       'GOOGLE_MODELS',
       'string',
       'Modelos de Vertex AI Google disponibles, separados por comas.',
-      'GOOGLE_MODELS=gemini-4-argon,gemini-3.8-flash,gemini-3.7-flash,gemini-3.6-flash,gemini-3.5-flash,gemini-3.5-flash-lite,gemini-3.1-pro-preview,gemini-3.1-pro-preview-customtools,gemini-3.1-flash-lite-preview,gemini-2.5-pro,gemini-2.5-flash,gemini-2.5-flash-lite,gemini-2.0-flash-001,gemini-2.0-flash-lite-001',
+      'GOOGLE_MODELS=gemini-4-neon,gemini-helium,gemini-4-hydrogen,gemini-4-argon,gemini-3.8-flash,gemini-3.7-flash,gemini-3.6-flash,gemini-3.5-flash,gemini-3.5-flash-lite,gemini-3.1-pro-preview,gemini-3.1-pro-preview-customtools,gemini-3.1-flash-lite-preview,gemini-2.5-pro,gemini-2.5-flash,gemini-2.5-flash-lite,gemini-2.0-flash-001,gemini-2.0-flash-lite-001',
     ],
     [
       'GOOGLE_TITLE_MODEL',
@@ -1469,7 +1532,7 @@ Ver: [Configuración de OpenAI](/docs/configuration/pre_configured_ai/openai)
       'OPENAI_MODELS',
       'string',
       'Personalice los modelos disponibles, separados por comas, sin espacios. El primero será el predeterminado. Déjelo comentado para usar la configuración interna.',
-      '# OPENAI_MODELS=gpt-6-astra,gpt-6.1-sol,gpt-6-sol,gpt-6-luna,gpt-5.6,gpt-5.6-terra,gpt-5.6-luna,gpt-5.5,gpt-5.5-pro,chat-latest,gpt-5.4,gpt-5.4-pro,gpt-5.4-mini,gpt-5.4-nano,gpt-5.3-codex,gpt-5.2,gpt-5,gpt-5-codex,gpt-5-mini,gpt-5-nano,o3-pro,o3,o4-mini,gpt-4.1,gpt-4.1-mini,gpt-4.1-nano,o3-mini,o1-pro,o1,gpt-4o,gpt-4o-mini',
+      '# OPENAI_MODELS=gpt-6-astra,gpt-6.2-sol,gpt-6.1-sol,gpt-6-sol,gpt-6-luna,gpt-5.6,gpt-5.6-terra,gpt-5.6-luna,gpt-5.5,gpt-5.5-pro,chat-latest,gpt-5.4,gpt-5.4-pro,gpt-5.4-mini,gpt-5.4-nano,gpt-5.3-codex,gpt-5.2,gpt-5,gpt-5-codex,gpt-5-mini,gpt-5-nano,o3-pro,o3,o4-mini,gpt-4.1,gpt-4.1-mini,gpt-4.1-nano,o3-mini,o1-pro,o1,gpt-4o,gpt-4o-mini',
     ],
     ['DEBUG_OPENAI', 'boolean', 'Habilitar el modo de depuración para el endpoint de OpenAI.', 'DEBUG_OPENAI=false'],
     [
@@ -1499,7 +1562,7 @@ Ver: [Configuración de OpenAI](/docs/configuration/pre_configured_ai/openai)
     [
       'OPENAI_REVERSE_PROXY',
       'string',
-      'OBSOLETO: Configuración de proxy inverso para OpenAI.',
+      'DESCONTINUADO: Configuración del proxy inverso para OpenAI. Configúrela como user_provided para que cada usuario introduzca una dirección y su propia clave.',
       '# OPENAI_REVERSE_PROXY=',
     ],
     [
@@ -1513,6 +1576,24 @@ Ver: [Configuración de OpenAI](/docs/configuration/pre_configured_ai/openai)
 
 - `OPENAI_TITLE_MODEL` está ahora obsoleto y será eliminado en versiones futuras. Utilice en su lugar el ajuste de endpoint [`titleModel`](/docs/configuration/librechat_yaml/object_structure/shared_endpoint_settings#titlemodel) en la configuración de `librechat.yaml`.
 - `OPENAI_REVERSE_PROXY` está ahora obsoleto y será eliminado en futuras versiones. Utilice un [custom endpoint](/docs/quick_start/custom_endpoints) en su lugar.
+- Con `OPENAI_REVERSE_PROXY=user_provided`, cada usuario introduce una dirección y una clave, incluso cuando `OPENAI_API_KEY` contiene una clave real. Consulta [Dirección proporcionada por el usuario](/docs/configuration/pre_configured_ai/openai#user-provided-address).
+
+#### Herramientas de imagen de OpenAI [#openai-image-tools]
+
+OpenAI Image Tools generan y editan imágenes para Agents, y tienen sus propias variables `IMAGE_GEN_OAI_*`. Consulte: [OpenAI Image Tools](/docs/configuration/tools/openai_image_gen)
+
+<OptionTable
+  options={[
+    [
+      'IMAGE_GEN_OAI_BASEURL',
+      'string',
+      'URL base personalizada de la API de imágenes; un servidor compatible configurado aquí puede devolver las imágenes en base64 o como una URL que LibreChat descarga.',
+      '# IMAGE_GEN_OAI_BASEURL=https://...',
+    ],
+  ]}
+/>
+
+Las [reglas para las URL devueltas](/docs/configuration/tools/openai_image_gen#servers-that-return-a-url) indican dónde debe alojar sus imágenes el servidor.
 
 ### Assistants [#assistants]
 
@@ -1576,7 +1657,7 @@ Estas variables configuran un único despliegue de Azure OpenAI sin `librechat.y
     [
       'AZURE_OPENAI_BASEURL',
       'string',
-      'URL base personalizada para el endpoint de Azure OpenAI.',
+      'URL base personalizada para el endpoint de Azure OpenAI. Establézcalo en user_provided para que cada usuario ingrese una dirección y sus propias credenciales de Azure.',
       '# AZURE_OPENAI_BASEURL=',
     ],
     [
@@ -1611,6 +1692,8 @@ Estas variables configuran un único despliegue de Azure OpenAI sin `librechat.y
     ],
   ]}
 />
+
+Con `AZURE_OPENAI_BASEURL=user_provided`, tanto la dirección como la clave provienen del usuario, incluso cuando `AZURE_API_KEY` contiene una clave real. Los grupos de Azure en `librechat.yaml` se gestionan de forma diferente. Consulta [URL base proporcionada por el usuario](/docs/configuration/librechat_yaml/ai_endpoints/azure#user-provided-base-url).
 
 ### Tavily [#tavily]
 
@@ -1663,7 +1746,7 @@ Consulta las instrucciones detalladas aquí: **[OpenWeather](/docs/configuration
     [
       'OPENWEATHER_API_KEY',
       'string',
-      'Clave de API de OpenWeather para la API One Call 3.0.',
+      'Clave de API de OpenWeather para la One Call API 3.0. La cuenta necesita la suscripción a la One Call API, y una clave nueva puede tardar hasta 2 horas en funcionar.',
       'OPENWEATHER_API_KEY=',
     ],
   ]}
@@ -1708,7 +1791,47 @@ Consulta las instrucciones detalladas aquí: **[OpenWeather](/docs/configuration
 
 Con `FILE_UPLOAD_SSE_ENABLED=true`, los clientes que solicitan `text/event-stream` reciben eventos de latido (heartbeat) de un segundo mientras el procesamiento de la carga sigue en curso, seguidos de un evento `data` o `error` y un evento final `close`. Los clientes que no solicitan SSE continúan recibiendo la respuesta JSON normal. Esto es útil cuando un proxy inverso podría cerrar una conexión inactiva durante tareas prolongadas de OCR, análisis o RAG.
 
-Los controles de recuperación remota se aplican cuando LibreChat ingiere una URL de archivo HTTP o HTTPS en almacenamiento local, Firebase, Azure o S3/CloudFront. LibreChat verifica tanto un `Content-Length` declarado como los bytes transmitidos realmente, por lo que el límite sigue aplicándose cuando el servidor remoto omite o declara incorrectamente su longitud. Estos controles son independientes de los límites por carga en [`fileConfig`](/docs/configuration/librechat_yaml/object_structure/file_config).
+Los controles de búsqueda remota se aplican cuando LibreChat incorpora una URL de archivo HTTP o HTTPS en almacenamiento local, Firebase, Azure o S3/CloudFront. También se aplican cuando la herramienta de imágenes de OpenAI [descarga una imagen devuelta como URL](/docs/configuration/tools/openai_image_gen#servers-that-return-a-url), donde el límite de tamaño es como máximo de 50 MiB. LibreChat verifica tanto el `Content-Length` declarado como los bytes realmente transmitidos, de modo que el límite sigue aplicándose aunque el servidor remoto omita su longitud o la indique incorrectamente. Estos controles son independientes de los límites por carga definidos en [`fileConfig`](/docs/configuration/librechat_yaml/object_structure/file_config).
+
+## Firma de imágenes generadas [#generated-image-signing]
+
+LibreChat utiliza estos dos archivos PEM para firmar las imágenes generadas con Content Credentials de C2PA cuando `fileConfig.imageGeneration.contentCredentials.enabled` está configurado como `true` en `librechat.yaml`. Consulta [Content Credentials](/docs/configuration/librechat_yaml/object_structure/file_config#content-credentials) para ver qué deben contener los archivos.
+
+<OptionTable
+  options={[
+    [
+      'IMAGE_SIGNING_KEY_PATH',
+      'string',
+      'Ruta a la clave privada PEM sin cifrar.',
+      '# IMAGE_SIGNING_KEY_PATH=/path/to/image-signing.key',
+    ],
+    [
+      'IMAGE_SIGNING_CERT_PATH',
+      'string',
+      'Ruta al archivo de certificado PEM: el certificado que corresponde a la clave primero, seguido de los certificados intermedios que existan.',
+      '# IMAGE_SIGNING_CERT_PATH=/path/to/image-signing.pem',
+    ],
+  ]}
+/>
+
+El proceso de LibreChat debe poder leer ambos archivos. Con Docker Compose, monta la carpeta que los contiene en el servicio `api` y establece ambas variables con las rutas dentro del contenedor:
+
+```yaml filename="docker-compose.override.yml"
+services:
+  api:
+    volumes:
+      - type: bind
+        source: /path/to/image-signing
+        target: /app/image-signing
+        read_only: true
+```
+
+```bash filename=".env"
+IMAGE_SIGNING_KEY_PATH=/app/image-signing/image-signing.key
+IMAGE_SIGNING_CERT_PATH=/app/image-signing/image-signing.pem
+```
+
+El servicio `api` se ejecuta con el `UID` y el `GID` definidos en `.env`, por lo que ese usuario necesita acceso de lectura a los archivos. Montar la carpeta en lugar de cada archivo individual permite que el contenedor vea un par renovado que reemplaza los archivos anteriores.
 
 ## Code Interpreter [#code-interpreter]
 
@@ -2050,6 +2173,19 @@ Para evitar que LibreChat intente realizar una sincronización de indexación de
   ]}
 />
 
+Aumente `MEILI_TASK_WAIT_TIMEOUT_MS` si la indexación se agota durante importaciones grandes o en una instancia lenta de Meilisearch. Si la espera expira, LibreChat deja el documento pendiente de sincronización. Omite volver a enviar la escritura para evitar tareas duplicadas. El tiempo de espera de la solicitud HTTP se mantiene en 10 segundos.
+
+<OptionTable
+  options={[
+    [
+      'MEILI_TASK_WAIT_TIMEOUT_MS',
+      'integer',
+      'Tiempo máximo en milisegundos durante el cual LibreChat consulta una tarea de indexación de Meilisearch en cola. Valor predeterminado: 60000.',
+      'MEILI_TASK_WAIT_TIMEOUT_MS=60000',
+    ],
+  ]}
+/>
+
 ## RAG API [#rag-api]
 
 Configure la Generación Aumentada por Recuperación (RAG) para la indexación de documentos y respuestas con conocimiento del contexto. Consulte: **[Configuración de la API RAG](/docs/configuration/rag_api)**
@@ -2239,7 +2375,7 @@ Las continuaciones secundarias vinculadas, las continuaciones principales de Sub
 
 El almacenamiento de generación en memoria admite la finalización separada del Event Actor local al proceso mientras este permanece activo. Los flujos de generación de Redis añaden recuperación duradera tras reinicios y transferencia a réplicas. Consulte [Generation Protocol Compatibility](/docs/configuration/redis#generation-protocol-compatibility) antes de realizar una implementación de versiones mixtas.
 
-Deje `AGENT_TRIGGERS_SELF_URL` sin configurar para la ruta normal de escucha vinculada (bound-listener). Configúrelo solo cuando la admisión de eventos internos deba atravesar otro origen HTTP, como una puerta de enlace TLS. El valor debe ser una URL HTTP o HTTPS sin credenciales integradas.
+Deje `AGENT_TRIGGERS_SELF_URL` sin definir para la ruta normal de escucha vinculada. Defínala cuando la admisión de eventos internos deba atravesar otro origen HTTP, como una puerta de entrada TLS, o cuando ejecute [trabajadores externos de Discord](/docs/features/agent_channels/discord/setup#run-external-discord-workers) en un host diferente o contra una API iniciada con `PORT=0`. El valor debe ser una URL HTTP o HTTPS sin credenciales incrustadas.
 
 LibreChat expone una API de Eventos de Agente autenticada; no expone un webhook sin autenticación. La identidad mediante clave de API, los permisos de Remote Agents, el acceso al destino, la idempotencia y el límite de tasa dedicado para Eventos de Agente protegen la entrada. Las colas de orden respaldadas por MongoDB, los buzones de actores, los recibos, los arrendamientos, los reintentos y las colas de mensajes fallidos (dead letters) dan soporte a los workers entre réplicas. Consulta [Entrega de Eventos de Agente](/docs/features/agents_api#agent-events) y [Agents API - Eventos de Agente](/docs/features/agents_api#agent-events) para ver el comportamiento y los ejemplos.
 
@@ -2259,13 +2395,13 @@ Esta sección contiene la configuración para:
     [
       'ENABLE_INSIGHTS',
       'boolean',
-      'Habilita el panel de Insights respaldado por MongoDB. Predeterminado: false.',
+      'Abre el panel de Insights respaldado por MongoDB a usuarios no administradores autorizados (requiere reiniciar). Los administradores ya tienen acceso de forma predeterminada, salvo que interface.insights sea false en librechat.yaml. Valor predeterminado: false.',
       'ENABLE_INSIGHTS=false',
     ],
   ]}
 />
 
-Cuando está habilitado, los administradores y las cuentas con la capacidad `read:insights` pueden revisar todos los Agentes, y los demás usuarios solo los Agentes para los que se les concedió **Ver estadísticas**. Las consultas están limitadas al tenant y muestran métricas de actividad persistidas y metadatos de conversaciones recientes. Consulte [Estadísticas de administrador](/docs/features/insights) para ver las definiciones de métricas y los detalles de acceso.
+Los administradores (rol `ADMIN`) tienen acceso a Insights de forma predeterminada mediante [`interface.insights`](/docs/configuration/librechat_yaml/object_structure/interface#insights), incluso cuando `ENABLE_INSIGHTS=false`. Establecer `ENABLE_INSIGHTS=true` abre Insights a usuarios no administradores: las cuentas con la capacidad `read:insights` pueden revisar **All activity** y todos los agentes del tenant, y el resto de usuarios solo puede revisar los agentes para los que se les concedió **View insights**. Cuando `ENABLE_INSIGHTS=true`, los administradores también conservan el acceso aunque `interface.insights` sea `false`. Para desactivar Insights para todos, incluidos los administradores, establece `interface.insights: false` (o `interface.insights.enabled: false`) en `librechat.yaml` y mantén `ENABLE_INSIGHTS=false`. Las consultas están limitadas al tenant y muestran métricas de actividad persistidas y metadatos de conversaciones recientes. Consulta [Admin Insights](/docs/features/insights) para ver las definiciones de métricas y los detalles de acceso.
 
 ### Registro de auditoría [#audit-log]
 
@@ -3099,7 +3235,7 @@ ver: **[Sistema de autenticación](/docs/configuration/authentication)**
     [
       'ALLOW_PASSWORD_RESET',
       'boolean',
-      'Habilitar o deshabilitar la capacidad de los usuarios para restablecer su contraseña por sí mismos',
+      'Habilitar o deshabilitar la posibilidad de que los usuarios restablezcan su contraseña por sí mismos. Se aplica solo a cuentas locales.',
       'ALLOW_PASSWORD_RESET=false',
     ],
     [
@@ -3141,6 +3277,8 @@ ver: **[Sistema de autenticación](/docs/configuration/authentication)**
   ]}
 />
 
+La restablecimiento de contraseña es para cuentas con una contraseña local. Consulta [Solo cuentas locales](/docs/configuration/authentication#local-accounts-only).
+
 Consulte [Cambio de dirección de correo electrónico](/docs/configuration/authentication/email#email-address-change) para `ALLOW_EMAIL_CHANGE` y [Autenticación de dos factores obligatoria](/docs/configuration/authentication#required-two-factor-authentication) para `ENFORCE_TWO_FACTOR_AUTHENTICATION`.
 
 > **Consejo rápido:** Incluso con el registro deshabilitado, agregue usuarios directamente a la base de datos usando `npm run create-user`.
@@ -3162,6 +3300,12 @@ Consulte [Cambio de dirección de correo electrónico](/docs/configuration/authe
       'integer (milliseconds)',
       'Tiempo de caducidad del token de actualización.',
       'REFRESH_TOKEN_EXPIRY=(1000 * 60 * 60 * 24) * 7',
+    ],
+    [
+      'REFRESH_TOKEN_GRACE_MS',
+      'integer (milliseconds)',
+      'Las pestañas comparten un único refresh token, por lo que una pestaña puede renovarse con el token que acaba de reemplazar la renovación de otra pestaña. Durante este tiempo, esa renovación sigue obteniendo un access token sin rotar la sesión de nuevo. Acepta expresiones aritméticas como SESSION_EXPIRY. 0 la rechaza de inmediato.',
+      'REFRESH_TOKEN_GRACE_MS=60000',
     ],
     [
       'SESSION_COOKIE_SECURE',
@@ -3500,7 +3644,7 @@ Para más información:
     [
       'OPENID_AUTO_REDIRECT',
       'boolean',
-      'Si se debe redirigir automáticamente al proveedor de OpenID.',
+      'Si se debe redirigir automáticamente al proveedor de OpenID en la página de inicio de sesión. Valor predeterminado: false. Cuando se configuran enlaces a políticas publicadas (interface.privacyPolicy.externalUrl o interface.termsOfService.externalUrl) o interface.termsOfService.modalAcceptance, la página de inicio de sesión abre un cuadro de diálogo de revisión de políticas con esos enlaces (y con modalContent en línea cuando modalAcceptance es true) antes de redirigir; Continuar inicia el inicio de sesión con OpenID y No acepto cancela la redirección automática y mantiene al visitante con la sesión cerrada. Visitar /login?redirect=false también omite la redirección automática.',
       'OPENID_AUTO_REDIRECT=true',
     ],
     [
@@ -3700,13 +3844,13 @@ LibreChat admite la integración directa con SharePoint Online y OneDrive for Bu
     [
       'SHAREPOINT_PICKER_SHAREPOINT_SCOPE',
       'string',
-      'Ámbito de OAuth específico de SharePoint para el selector de archivos. Se utiliza para la autenticación al abrir la interfaz del selector de archivos de SharePoint.',
+      'Ámbito de solo lectura de SharePoint para el selector de archivos, en el origen de SHAREPOINT_BASE_URL: AllSites.Read, MyFiles.Read o ambos. Se rechaza un ámbito .default, y el token emitido no debe contener otros permisos delegados de SharePoint.',
       'SHAREPOINT_PICKER_SHAREPOINT_SCOPE=https://yourtenant.sharepoint.com/AllSites.Read',
     ],
     [
       'SHAREPOINT_PICKER_GRAPH_SCOPE',
       'string',
-      'Ámbito de la Microsoft Graph API para descargas de archivos. Se utiliza para descargar archivos de SharePoint tras su selección.',
+      'Alcance de Microsoft Graph que el servidor utiliza para descargar los archivos seleccionados: Files.Read, Files.Read.All o Sites.Read.All. El token de Graph permanece en el servidor.',
       'SHAREPOINT_PICKER_GRAPH_SCOPE=Files.Read.All',
     ],
   ]}
@@ -3839,6 +3983,12 @@ Solo un método de autenticación puede estar activo a la vez.
       'boolean',
       '<Optional>: Si es "true", firma toda la SAML Response. De lo contrario, solo se firma la Assertion (predeterminado).',
       'SAML_USE_AUTHN_RESPONSE_SIGNED=',
+    ],
+    [
+      'SAML_DISABLE_REQUESTED_AUTHN_CONTEXT',
+      'boolean',
+      '<Opcional>: Si es "true", la solicitud de inicio de sesión no lleva ningún contexto de autenticación y el proveedor de identidad elige el método de inicio de sesión. Úselo cuando Microsoft Entra ID rechace los inicios de sesión con MFA o FIDO2 con AADSTS75011. Si es "false" o no está definido (valor predeterminado), se solicita el inicio de sesión con contraseña a través de un transporte protegido. Se aplica al inicio de sesión SAML normal y de administrador.',
+      '# SAML_DISABLE_REQUESTED_AUTHN_CONTEXT=',
     ],
   ]}
 />
@@ -4108,7 +4258,7 @@ Ver: **[Configuración de CDN de Azure Blob Storage](/docs/configuration/cdn/azu
     [
       'AZURE_STORAGE_PUBLIC_ACCESS',
       'boolean',
-      'Hacer que los blobs subidos sean de lectura pública. Valor predeterminado: true; configúralo como false para mantener los blobs privados.',
+      'Permitir el acceso público a blobs al crear un contenedor (valor predeterminado: true). Para almacenamiento privado, establezca este valor en false y asegúrese de que cualquier contenedor existente sea privado en Azure.',
       'AZURE_STORAGE_PUBLIC_ACCESS=false',
     ],
     [
@@ -4170,6 +4320,18 @@ Configurar correctamente los encabezados de caché es crucial para optimizar el 
 
 > **Ejemplo de Markdown:** `CUSTOM_FOOTER=[Link 1](http://example1.com) | [Link 2](http://example2.com)`
 
+#### Logotipo e icono [#logo-and-icon]
+
+Alternativas para [`interface.logo`](/docs/configuration/librechat_yaml/object_structure/interface#logo) en `librechat.yaml`. Cada variable solo se utiliza cuando el campo yaml correspondiente no está definido. Un valor debe ser una URL http(s) o una ruta servida por la aplicación; cualquier otro valor se ignora con una advertencia y el logotipo incluido se mantiene.
+
+<OptionTable
+  options={[
+    ['APP_LOGO_URL', 'string', 'Logo que se muestra en las páginas de inicio de sesión, registro, OAuth y vinculación de canales, así como en el encabezado de la barra lateral expandida. Igual que interface.logo.url.', '# APP_LOGO_URL=https://example.com/logo.svg'],
+    ['APP_LOGO_DARK_URL', 'string', 'Logo mostrado en lugar de APP_LOGO_URL en modo oscuro. Igual que interface.logo.darkUrl.', '# APP_LOGO_DARK_URL=https://example.com/logo-dark.svg'],
+    ['APP_ICON_URL', 'string', 'Icono de la pestaña del navegador y de la pantalla de inicio, leído una vez al iniciar el servidor. Igual que interface.logo.iconUrl.', '# APP_ICON_URL=https://example.com/icon.png'],
+  ]}
+/>
+
 #### Colores del tema [#theme-colors]
 
 <OptionTable
@@ -4220,14 +4382,14 @@ Google Tag Manager se carga solo después de que el usuario acepte el banner de 
 
 #### Importación de conversaciones [#conversation-import]
 
-Configure los límites para las importaciones de archivos de conversación para evitar problemas de memoria.
+Establezca el límite de carga aquí. Configure los límites para archivos JSON individuales, entradas ZIP sin comprimir y trabajos en segundo plano en [conversationImports](/docs/configuration/librechat_yaml/object_structure/conversation_imports). Tanto la importación en Configuración como las [direcciones de importación para scripts](/docs/features/import_convos#import-from-a-script) siguen estos límites.
 
 <OptionTable
   options={[
     [
       'CONVERSATION_IMPORT_MAX_FILE_SIZE_BYTES',
       'number',
-      'Tamaño máximo de archivo en bytes para las importaciones de conversaciones. Predeterminado: 0 (sin límite aplicado). Ejemplo: 262144000 (250 MiB).',
+      'Tamaño máximo de carga en bytes para una exportación de conversación en JSON o ZIP. El servidor usa 262144000 de forma predeterminada (250 MiB).',
       '# CONVERSATION_IMPORT_MAX_FILE_SIZE_BYTES=262144000',
     ],
   ]}
@@ -4555,8 +4717,8 @@ Para obtener una configuración detallada y ejemplos, consulte: **[Guía de conf
     [
       'REDIS_RETRY_MAX_ATTEMPTS',
       'number',
-      'Número máximo de intentos de reconexión. Establezca 0 para intentos ilimitados. Valor predeterminado: 10.',
-      '# REDIS_RETRY_MAX_ATTEMPTS=10',
+      'Número máximo de intentos de reconexión. Valor predeterminado: 0 (ilimitado). Establezca un valor positivo para dejar de reconectar después de esa cantidad de intentos.',
+      '# REDIS_RETRY_MAX_ATTEMPTS=0',
     ],
     [
       'REDIS_RETRY_MAX_DELAY',

@@ -1,49 +1,55 @@
 ---
 title: Projects
+seoTitle: 'Projects: Group Chats with Instructions and Files'
 icon: FolderKanban
-description: Group related chats into a project with its own instructions and reference files.
+description: Group related LibreChat conversations into a project with shared instructions and reference files, share projects and chats by role, and configure project limits.
 ---
 
-A project is a folder for conversations that belong together, such as a client, a course, or a long piece of work. Chats in a project share the project's instructions and can draw on its reference files, so you set the context once instead of repeating it in every new chat.
+import { BookOpen, ShieldCheck, SlidersHorizontal } from 'lucide-react'
 
-Projects are personal. Nobody else sees your projects or which chats are in them, and a project cannot be shared or handed to someone else. A project does not set a model: each chat keeps its own model, agent, and parameters.
+A project groups related conversations with shared **Instructions** and reference **Files**, so you set the context once instead of repeating it in every new chat. Each chat keeps its own model, agent, and parameters.
 
-## Create a project
+<ThemeImage
+  light="/images/user_guides/projects/projects-panel-light.webp"
+  dark="/images/user_guides/projects/projects-panel-dark.webp"
+  alt="Product launch open in the Projects side panel beside the current chat, showing the All projects back button, New chat, the Only you share button, Project settings, Instructions, Files with Preview and Delete buttons, and project chats"
+/>
 
-In the sidebar, the **Projects** section header has an **All projects** button that opens the projects page; choose **New project** there. (Until you have a project, the sidebar section shows **New project** directly.) Give it a name of up to 100 characters and, if you like, a description, then select **Create project**. LibreChat opens the new project's workspace.
+## What you can do with it
 
-The projects page shows each project as a card with its description and chat count. **Search projects** matches names and descriptions, and the sort menu offers **Latest activity**, **Created**, and **Name**.
+- **[Create and browse](/docs/user_guides/projects#create-a-project):** Start projects from the **Projects** panel or `/workspace/projects`, and search across **All**, **Mine**, and **Shared with me**.
+- **[Keep beside chat](/docs/user_guides/projects#open-a-project):** Open a project in the side panel or as a full page.
+- **[Set instructions and files](/docs/user_guides/projects#add-chats-instructions-and-files):** Apply shared instructions and searchable files to future turns.
+- **[Share a project](/docs/user_guides/projects#share-a-project):** Add teammates, groups, or roles as **Viewer** or **Editor**, or **All users** as **Viewer**.
+- **[Share chats with members](/docs/user_guides/projects#share-a-chat-with-the-project):** Post read-only chat snapshots under **Shared chats** without creating an external link.
 
-## Start or move chats
+## Good to know
 
-From a project's workspace, or the new chat icon next to the project in the sidebar, start a chat with **New chat in** followed by the project name. The message box shows a project chip: use it to switch to another project, or select its × to drop the project before you send. Once sent, the chat belongs to the project.
+<Callout type="info" title="Project chats stay private by default">
+  Members see instructions, files, and **Shared chats**. Your own chats stay private, run on your account, and remain in your history if the project is deleted or [access ends](/docs/user_guides/projects#when-access-ends).
+</Callout>
 
-To file an existing chat, open its menu and choose **Change project**, then pick a project from the searchable list. **Remove from project** takes it out again. On desktop you can also drag a chat onto a project in the sidebar. A chat picks up the project's instructions and files from its next message, and stops using them as soon as it leaves.
+Removing a file leaves the original in its uploader's File library. Temporary chats cannot be shared with a project.
 
-A chat in a project shows the project name at the top of the conversation; select it to open the workspace. In the sidebar, each project expands to list its chats, and the main **Chats** list shows only chats outside any project. The project workspace lists only its own chats, sorted by **Updated** or **Created**.
+## What it needs
 
-## Instructions
+Projects are **on by default** (`USER` has `USE` and `CREATE`). Sharing permissions (`SHARE`, `SHARE_GROUPS`, `SHARE_PUBLIC`, `SHARE_CHATS`) are **off by default** for `USER` and on for `ADMIN`. Project files require [File Search](/docs/features/rag_api). See [`interface.projects`](/docs/configuration/librechat_yaml/object_structure/interface#projects), [`projects` limits](/docs/configuration/librechat_yaml/object_structure/config#projects), and [Access Control](/docs/configuration/access_control#feature-permissions).
 
-**Instructions** in the workspace hold background, tone, or goals for every chat in the project. Select **Edit** to change them. Your server's own system rules still apply on top.
+## Next steps
 
-Instructions apply to messages sent after you save them, in regular chats, agent chats, and Assistants chats. Earlier replies are not rewritten. They can be up to 16,000 characters by default.
-
-If you edited the project in another tab in the meantime, saving fails with **This project was changed in another session. Reload to see the latest version.** Reload and make the change again.
-
-## Files
-
-**Files** holds reference documents for the project. Use **Add files** to upload with **Upload from device** or pick one you uploaded before with **Choose from your files**. Each file shows **Processing** while it is indexed and **Ready** once chats can use it. **Choose from your files** lists only files that were uploaded for file search and have not expired. A file that is later deleted or expires stays listed as **Unavailable** and is skipped.
-
-Chats in the project search these files and pull in the relevant passages, not whole documents. That only happens when **File Search** is on for the chat or agent. If your server has not set up file search, or your role is not allowed to use it, you cannot upload new project files.
-
-A project holds up to 50 files unless your admin changed the limit. Removing a file affects future messages only; replies that already used it stay as they are.
-
-## Rename or delete
-
-Click the project name or description in the workspace to edit it, or use **Edit project** from the project's menu in the sidebar.
-
-**Delete project**, in the workspace's **Project options** menu or as **Delete** in the sidebar menu, asks for confirmation and removes only the project. Its chats stay in your history, no longer assigned to any project. If you are viewing a project when it is deleted, LibreChat returns you to the projects page.
-
-## Setup
-
-Projects are available to every user from LibreChat v0.8.7 on; no setting or role permission hides them. Admins can change the per-project file limit and the maximum length of instructions and descriptions under the [`projects`](/docs/configuration/librechat_yaml/object_structure/config#projects) key in `librechat.yaml`. Project files rely on [file search](/docs/features/rag_api).
+<Cards num={3}>
+  <Card title="Projects guide" href="/docs/user_guides/projects" icon={<BookOpen />} arrow>
+    Walkthrough, sharing, and when access ends
+  </Card>
+  <Card
+    title="Projects limits"
+    href="/docs/configuration/librechat_yaml/object_structure/config#projects"
+    icon={<SlidersHorizontal />}
+    arrow
+  >
+    File, instruction, description, and per-user caps
+  </Card>
+  <Card title="Access Control" href="/docs/configuration/access_control#feature-permissions" icon={<ShieldCheck />} arrow>
+    Role permissions and sharing scopes
+  </Card>
+</Cards>

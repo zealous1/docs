@@ -1,4 +1,4 @@
-import { test, expect, Page } from '@playwright/test'
+import { test, expect, Page } from './fixtures'
 
 /**
  * Set the value of the Ace editor used by the YAML validator. Uses the editor
@@ -7,7 +7,7 @@ import { test, expect, Page } from '@playwright/test'
  */
 async function setYamlEditorValue(page: Page, value: string) {
   await page.waitForFunction(() => {
-    const el = document.getElementById('YAML_EDITOR') as (HTMLElement & { env?: unknown }) | null
+    const el = document.getElementById('YAML_EDITOR')
     const w = window as unknown as { ace?: { edit?: (id: string) => unknown } }
     return Boolean(el && ((el as { env?: { editor?: unknown } }).env?.editor || w.ace?.edit))
   })
